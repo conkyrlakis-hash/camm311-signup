@@ -115,7 +115,7 @@
     act('cut_camm311_quiz_begin', {});
   }
   function downloadCsv() {
-    var q = function (v) { v = v == null ? '' : String(v); return '"' + v.replace(/"/g, '""') + '"'; };
+    var q = function (v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
     var lines = ['Name,Section,Answered,Correct,Out of,Left app,Timeouts,Finished'];
     (data && data.students || []).forEach(function (s) {
       lines.push([q(s.name), q(s.section), s.answered, s.correct, s.n, s.left || 0, s.timeouts || 0, s.finished ? 'yes' : 'no'].join(','));
