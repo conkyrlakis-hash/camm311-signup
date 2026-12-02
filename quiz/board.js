@@ -36,6 +36,14 @@
   var lang = 'en';
   try { lang = localStorage.getItem('camm311_quiz_lang') || 'en'; } catch (e) {}
   var code = '', quizId = null, timer = 0, data = null, showScores = false, notice = '';
+  /* board view state: column sort, one-student search, and who just finished (banner on top for 60 s) */
+  var sortKey = 'name', sortDir = 1, find = '', doneAt = null;
+  function sortVal(s, k) {
+    if (k === 'progress') return s.n ? s.answered / s.n : 0;
+    if (k === 'correct') return s.correct == null ? -1 : s.correct;
+    return String(s[k] || '').toLowerCase();
+  }
+  function sortBy(k) { if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === 'name' || k === 'section') ? 1 : -1; } draw(); }
   try { code = sessionStorage.getItem('camm311_quiz_lect') || ''; } catch (e) {}
   var main = document.getElementById('main');
   function t(k) { return T[lang][k]; }
@@ -131,6 +139,11 @@
   function draw() {
     if (!data) return;
     var rows = data.students || [];
+    var hadFocus = document.activeElement && document.activeElement.id === 'findbox';
+    var now = Date.now(), first = doneAt === null;
+    if (first) doneAt = {};
+    rows.forEach(function (s) { if (s.finished && !(s.attempt in doneAt)) doneAt[s.attempt] = first ? 0 : now; });
+    var justDone = rows.filter(function (s) { return s.finished && doneAt[s.attempt] && now - doneAt[s.attempt] < 60000; });
     var fin = rows.filter(function (s) { return s.finished; }).length;
     var pend = rows.filter(function (s) { return s.pending; }).length;
     var scores = data.scores_visible === true;
@@ -177,12 +190,27 @@
     if (!warn.length) bar.appendChild(el('button', { class: 'btn ghost small', id: 'clearblocks', type: 'button', style: 'margin-left:8px', onclick: clearBlocks }, t('clear')));
     page.appendChild(bar);
     page.appendChild(el('div', { class: 'legend' }, el('span', { class: 'r' }, t('legR')), el('span', { class: 'a' }, t('legA')), el('span', { class: 'g' }, t('legG'))));
-    var cols = [el('th', {}, t('student')), el('th', {}, t('section')), el('th', {}, t('progress'))];
-    if (scores) cols.push(el('th', { class: 'num' }, t('correct')));
+    if (justDone.length) {
+      page.insertBefore(el('div', { class: 'band', id: 'justdone', style: 'background:#0b7a99;color:#fff;font-size:22px;font-weight:600;padding:14px 18px;margin-bottom:12px' },
+        (lang === 'gr' ? 'Μόλις ολοκλήρωσε: ' : 'Just finished: ') + justDone.map(function (s) { return s.name + (scores && s.correct != null ? ' (' + s.correct + '/' + s.n + ')' : ''); }).join(', ')), page.firstChild);
+    }
+    var fb = el('input', { id: 'findbox', type: 'search', placeholder: lang === 'gr' ? 'Αναζήτηση φοιτητή' : 'Find a student (shows only that student)', autocomplete: 'off',
+      style: 'width:100%;max-width:420px;padding:10px 12px;font-size:17px;margin:8px 0', oninput: function () { find = fb.value; draw(); } });
+    fb.value = find;
+    page.appendChild(fb);
+    var q = find.trim().toLowerCase();
+    var view = rows.filter(function (s) { return !q || String(s.name).toLowerCase().indexOf(q) >= 0; });
+    view.sort(function (a, b) { var x = sortVal(a, sortKey), y = sortVal(b, sortKey); return (x < y ? -1 : x > y ? 1 : 0) * sortDir || String(a.name).localeCompare(String(b.name)); });
+    function sh(k, label, cls) {
+      var arrow = sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '';
+      return el('th', { class: cls || '', style: 'cursor:pointer;user-select:none', title: 'Sort', onclick: function () { sortBy(k); } }, label + arrow);
+    }
+    var cols = [sh('name', t('student')), sh('section', t('section')), sh('progress', t('progress'))];
+    if (scores) cols.push(sh('correct', t('correct'), 'num'));
     cols.push(el('th', {}, t('status')), el('th', {}, t('action')));
     var head = el('tr', {}); cols.forEach(function (c) { head.appendChild(c); });
     var tb = el('tbody');
-    rows.forEach(function (s) {
+    view.forEach(function (s) {
       var cls = s.left > 0 ? 'red' : (s.dup > 0 || s.reset_pending || s.pending ? 'amber' : '');
       var tags = [];
       if (s.left > 0) tags.push(el('span', { class: 'tag r' }, t('sLeft')(s.left)));
@@ -207,6 +235,7 @@
     page.appendChild(el('table', { class: 'board' }, el('thead', {}, head), tb));
     if (!rows.length) page.appendChild(el('p', { class: 'lead', style: 'margin-top:14px' }, t('none')));
     main.appendChild(page);
+    if (hadFocus) { fb.focus(); try { fb.setSelectionRange(fb.value.length, fb.value.length); } catch (x) {} }
   }
 
   langButtons();
