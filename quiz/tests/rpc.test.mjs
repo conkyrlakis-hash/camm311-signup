@@ -20,7 +20,7 @@ const throws = async (sql, params) => { try { await q(sql, params); return false
 
 await db.exec(`create role anon nologin; create role authenticated nologin; create schema extensions;
   create extension pgcrypto with schema extensions;
-  create table public.cut_camm311_signups (id bigserial primary key, first_name text, surname text, email text, section text);
+  create table public.cut_camm311_signups (id uuid primary key default gen_random_uuid(), first_name text, surname text, email text, section text);
   insert into public.cut_camm311_signups(first_name,surname,email,section) values
    ('Anna','Demo','anna@test.example','CAMM 311.2 (EN)'),('Nikos','Demo','nikos@test.example','CAMM 311.1 (GR)'),
    ('Vera','Demo','vera@test.example','CAMM 311.2 (EN)'),('Zoe','Demo','zoe@test.example','CAMM 311.2 (EN)');

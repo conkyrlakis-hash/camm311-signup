@@ -1,0 +1,172 @@
+-- CAMM 311 quiz: FOCUS RULE (web) + device + lecturer settings. FOR REVIEW, NOT APPLIED. Additive only: existing scores and answers are unchanged.
+-- Needs 2026-11-19_camm311_quiz.sql (and the 2026-12-02 register file) already applied. Rollback: 2026-12-03_camm311_quiz_focus_rollback.sql
+-- One transaction. Nothing here writes to existing rows except the four new columns' defaults.
+begin;
+
+-- ---------- 4 settings on the quiz row ----------
+alter table public.cut_camm311_quiz add column if not exists focus_warn  int  not null default 1;
+alter table public.cut_camm311_quiz add column if not exists focus_flag  int  not null default 2;
+alter table public.cut_camm311_quiz add column if not exists focus_close int;                      -- null = the 3rd-loss close is OFF
+alter table public.cut_camm311_quiz add column if not exists require_app text not null default 'none';
+do $c$ begin
+  if not exists (select 1 from pg_constraint where conname = 'cut_camm311_quiz_require_app_chk') then
+    alter table public.cut_camm311_quiz add constraint cut_camm311_quiz_require_app_chk check (require_app in ('none','android'));
+  end if;
+end $c$;
+
+-- ---------- events (RLS on, no policy = no anon access) ----------
+create table if not exists public.cut_camm311_quiz_events (
+  id         bigserial primary key,
+  attempt_id uuid not null references public.cut_camm311_quiz_attempts(id) on delete cascade,
+  at         timestamptz not null default now(),
+  kind       text not null check (kind in ('blur','focus_lost','hidden','resize','unpinned','pinned','app_start','secure')),
+  idx        int,
+  dur_ms     int,
+  client     text check (client in ('web_android','web_ios','web_other','app_android','app_ios'))
+);
+create index if not exists cut_camm311_quiz_events_att on public.cut_camm311_quiz_events(attempt_id, at);
+alter table public.cut_camm311_quiz_events enable row level security;
+revoke all on public.cut_camm311_quiz_events from anon, authenticated;
+revoke all on sequence public.cut_camm311_quiz_events_id_seq from anon, authenticated;
+
+-- ---------- helper: finish an attempt (focus_close reached): open -> 'timeout', unserved -> 'timeout' rows with opt_order '{}'. Same pattern as sweep. ----------
+create or replace function public.cut_camm311_quiz_focus_finish(p_attempt uuid)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare a public.cut_camm311_quiz_attempts; total int;
+begin
+  select * into a from public.cut_camm311_quiz_attempts where id = p_attempt;
+  if not found then return; end if;
+  total := array_length(a.q_order, 1);
+  update public.cut_camm311_quiz_answers set state = 'timeout', closed_at = now() where attempt_id = a.id and state = 'open';
+  insert into public.cut_camm311_quiz_answers(attempt_id, idx, question_id, opt_order, state, closed_at)
+  select a.id, g - 1, a.q_order[g], '{}', 'timeout', now()
+    from generate_series(1, total) g
+   where not exists (select 1 from public.cut_camm311_quiz_answers w where w.attempt_id = a.id and w.idx = g - 1);
+end $$;
+
+-- ---------- student RPC: record one event ----------
+-- kind 'focus_lost' also locks the open question (like leave) and, if focus_close is set and reached, finishes the attempt.
+create or replace function public.cut_camm311_quiz_event(p_attempt uuid, p_token uuid, p_kind text, p_idx int default null, p_dur_ms int default null, p_client text default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare a public.cut_camm311_quiz_attempts; qz public.cut_camm311_quiz; lost int; fin boolean := false; n int;
+begin
+  a := public.cut_camm311_quiz_auth(p_attempt, p_token);
+  if p_kind is null or p_kind not in ('blur','focus_lost','hidden','resize','unpinned','pinned','app_start','secure') then
+    return jsonb_build_object('error', 'bad_kind');
+  end if;
+  if p_client is not null and p_client not in ('web_android','web_ios','web_other','app_android','app_ios') then p_client := null; end if;
+  select * into qz from public.cut_camm311_quiz where id = a.quiz_id;
+  select count(*) into n from public.cut_camm311_quiz_events where attempt_id = a.id;
+  if n < 300 then
+    insert into public.cut_camm311_quiz_events(attempt_id, kind, idx, dur_ms, client)
+    values (a.id, p_kind, p_idx, least(greatest(coalesce(p_dur_ms, 0), 0), 3600000), p_client);
+  end if;
+  if p_kind = 'focus_lost' and p_idx is not null then
+    update public.cut_camm311_quiz_answers set state = 'left', closed_at = now()
+     where attempt_id = a.id and idx = p_idx and state = 'open';
+  end if;
+  select count(*) into lost from public.cut_camm311_quiz_events where attempt_id = a.id and kind = 'focus_lost';
+  if p_kind = 'focus_lost' and qz.focus_close is not null and lost >= qz.focus_close then
+    perform public.cut_camm311_quiz_focus_finish(a.id);
+    fin := true;
+  end if;
+  return jsonb_build_object('ok', true, 'focus_lost', lost, 'warn', qz.focus_warn, 'flag', qz.focus_flag, 'close', qz.focus_close, 'finished', fin);
+end $$;
+
+-- ---------- lecturer RPC: the four settings. close = null switches the close rule off ----------
+create or replace function public.cut_camm311_quiz_set_focus(p_quiz int, p_code text, p_warn int, p_flag int, p_close int, p_require_app text)
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare chk text;
+begin
+  chk := public.cut_camm311_quiz_lect_ok(p_quiz, p_code);
+  if chk <> 'ok' then return jsonb_build_object('error', chk); end if;
+  if p_warn is null or p_warn not between 1 and 10 or p_flag is null or p_flag not between 1 and 20
+     or (p_close is not null and p_close not between 1 and 30) or p_require_app is null or p_require_app not in ('none','android') then
+    return jsonb_build_object('error', 'bad_value');
+  end if;
+  update public.cut_camm311_quiz set focus_warn = p_warn, focus_flag = p_flag, focus_close = p_close, require_app = p_require_app where id = p_quiz;
+  return jsonb_build_object('ok', true, 'warn', p_warn, 'flag', p_flag, 'close', p_close, 'require_app', p_require_app);
+end $$;
+
+-- ---------- extended: info (adds require_app) and board (adds focus_lost, focus_secs, client, pinned, avg_s, events, focus settings) ----------
+create or replace function public.cut_camm311_quiz_info()
+returns jsonb language sql security definer set search_path = public, pg_temp as $$
+  select coalesce((select jsonb_build_object(
+           'quiz_id', q.id, 'title', q.title, 'seconds', q.seconds,
+           'n', q.n_questions,
+           'open', (q.active and now() >= coalesce(q.opens_at, 'infinity') and now() <= coalesce(q.closes_at, '-infinity')),
+           'closed', (now() > coalesce(q.closes_at, '-infinity') or not q.active),
+           'running', (q.run_at is not null),
+           'require_app', q.require_app,
+           'started', (select count(*) from public.cut_camm311_quiz_attempts a where a.quiz_id = q.id),
+           'opens_at', q.opens_at, 'closes_at', q.closes_at)
+         from public.cut_camm311_quiz q where q.active order by q.id desc limit 1), jsonb_build_object('quiz_id', null));
+$$;
+
+create or replace function public.cut_camm311_quiz_board(p_quiz int, p_code text, p_scores boolean default false)
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare qz public.cut_camm311_quiz; res jsonb; chk text; closed boolean;
+begin
+  chk := public.cut_camm311_quiz_lect_ok(p_quiz, p_code);
+  if chk <> 'ok' then return jsonb_build_object('error', chk); end if;
+  select * into qz from public.cut_camm311_quiz where id = p_quiz;
+  closed := now() > coalesce(qz.closes_at, '-infinity') or not qz.active;
+  perform public.cut_camm311_quiz_sweep(a.id) from public.cut_camm311_quiz_attempts a where a.quiz_id = qz.id;
+  select coalesce(jsonb_agg(r order by r ->> 'name'), '[]'::jsonb) into res from (
+    select jsonb_strip_nulls(jsonb_build_object(
+      'attempt', a.id,
+      'name', s.first_name || ' ' || s.surname, 'section', s.section,
+      'answered', count(w.*) filter (where w.state in ('answered','timeout','left')),
+      'served', count(w.*),
+      'n', array_length(a.q_order, 1),
+      'correct', case when p_scores or closed then count(w.*) filter (where w.is_correct) end,
+      'left', count(w.*) filter (where w.state = 'left'),
+      'timeouts', count(w.*) filter (where w.state = 'timeout'),
+      'dup', a.dup_count,
+      'pending', not a.approved,
+      'reset_pending', a.reset_pending,
+      'finished', count(w.*) filter (where w.state <> 'open') = array_length(a.q_order, 1),
+      'seen_s_ago', round(extract(epoch from now() - a.last_seen)),
+      'focus_lost', (select count(*) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost'),
+      'focus_secs', (select round(coalesce(sum(e.dur_ms), 0) / 1000.0, 1) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost'),
+      'client', (select e.client from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.client is not null order by (e.kind = 'app_start') desc, e.at desc limit 1),
+      'pinned', exists (select 1 from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'pinned'),
+      'avg_s', round((avg(extract(epoch from w.closed_at - w.served_at)) filter (where w.state = 'answered'))::numeric, 1),
+      'events', (select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'kind', x.kind, 'idx', x.idx, 'dur_ms', x.dur_ms) order by x.at), '[]'::jsonb)
+                   from (select e.at, e.kind, e.idx, e.dur_ms from public.cut_camm311_quiz_events e where e.attempt_id = a.id order by e.at desc limit 60) x))) as r
+    from public.cut_camm311_quiz_attempts a
+    join public.cut_camm311_signups s on s.id = a.signup_id
+    left join public.cut_camm311_quiz_answers w on w.attempt_id = a.id
+    where a.quiz_id = qz.id group by a.id, s.id) t;
+  return jsonb_build_object('title', qz.title, 'n', qz.n_questions, 'room_set', qz.room_hash is not null,
+    'run_at', qz.run_at, 'running', qz.run_at is not null,
+    'signed_up', (select count(distinct lower(e.email)) from public.cut_camm311_signups e),
+    'missing', (select coalesce(jsonb_agg(jsonb_build_object('name', m.first_name || ' ' || m.surname, 'section', m.section) order by m.first_name, m.surname), '[]'::jsonb)
+                  from (select distinct on (lower(e.email)) e.id, e.first_name, e.surname, e.section from public.cut_camm311_signups e order by lower(e.email), e.id) m
+                 where not exists (select 1 from public.cut_camm311_quiz_attempts a where a.quiz_id = qz.id and a.signup_id = m.id)),
+    'closed', closed, 'scores_visible', (p_scores or closed), 'students', res,
+    'focus', jsonb_build_object('warn', qz.focus_warn, 'flag', qz.focus_flag, 'close', qz.focus_close, 'require_app', qz.require_app),
+    'alerts', jsonb_build_object(
+      'pool_short', qz.n_questions > (select count(*) from public.cut_camm311_quiz_questions x where x.quiz_id = qz.id),
+      'room_guesses', (select count(*) from public.cut_camm311_quiz_fails f where f.quiz_id = qz.id and f.key = 'room' and f.at > now() - interval '10 minutes'),
+      'unknown_emails', (select count(*) from public.cut_camm311_quiz_fails f where f.quiz_id = qz.id and f.key like 'em:%' and f.at > now() - interval '10 minutes'),
+      'lecturer_code_fails', (select count(*) from public.cut_camm311_quiz_fails f where f.quiz_id = qz.id and f.key = 'lect' and f.at > now() - interval '10 minutes')));
+end $$;
+
+-- ---------- grants: same pattern as the rest ----------
+revoke all on function public.cut_camm311_quiz_focus_finish(uuid) from public, anon, authenticated;
+revoke all on function public.cut_camm311_quiz_event(uuid, uuid, text, int, int, text),
+  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text) from public;
+grant execute on function public.cut_camm311_quiz_event(uuid, uuid, text, int, int, text),
+  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text) to anon, authenticated;
+revoke all on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) from public;
+grant execute on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) to anon, authenticated;
+
+-- ---------- VERIFY (read-only; expect: 4 columns, table + RLS on, 3 new functions, anon cannot read events) ----------
+select column_name from information_schema.columns where table_name = 'cut_camm311_quiz' and column_name in ('focus_warn','focus_flag','focus_close','require_app') order by 1;
+select relname, relrowsecurity from pg_class where relname = 'cut_camm311_quiz_events';
+select proname from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish') order by 1;
+select has_table_privilege('anon', 'public.cut_camm311_quiz_events', 'select') as anon_can_read_events;
+select focus_warn, focus_flag, focus_close, require_app from public.cut_camm311_quiz order by id;
+
+commit;

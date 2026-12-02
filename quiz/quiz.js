@@ -23,7 +23,17 @@
       lockedT: 'Question locked', lockedB: 'You left the app during this question. It is locked and the lecturer can see it.',
       cont: 'Next question', doneT: 'Quiz finished', doneB: 'Your answers are saved. You can close this page.',
       lobT: 'You are signed in', lobB: 'Wait here. The quiz starts when the lecturer presses Start. This page continues by itself.', pendT: 'Waiting for the lecturer', pendB: 'Your device is waiting for approval. This page continues by itself.', closedT: 'Quiz closed', closedB: 'The quiz is closed. Unanswered questions count as wrong.',
-      sendFail: 'Could not save. Tap your answer again.', session: 'Session ended. Start again.', as: 'Signed in as'
+      sendFail: 'Could not save. Tap your answer again.', session: 'Session ended. Start again.', as: 'Signed in as',
+      rulesT: 'Before you start', rulesIntro: 'This quiz watches that the screen stays on the quiz.',
+      rulesL1: 'Do not open any assistant (Gemini, Circle to Search, Siri, ChatGPT).',
+      rulesL2: 'Do not switch apps or pull down the notifications.',
+      rulesL3: 'Every focus loss locks the question.',
+      rulesNote: 'On Android you will be asked to use the CAMM Quiz app.', rulesGo: 'I understand, start',
+      warn1T: 'Warning: the quiz lost focus', warn2T: 'Second focus loss',
+      warn1B: function (s) { return 'Something opened on top of the quiz for ' + s + ' s. This question is locked and counts as wrong. Next time the lecturer is alerted.'; },
+      warn2B: 'The lecturer can now see this on the board, with the times. Close every other app and assistant before you continue.',
+      warnGo: function (n) { return 'Continue to question ' + n; },
+      installT: 'Install CAMM Quiz app to continue', installB: 'On Android this quiz must be taken in the CAMM Quiz app. Install it, open it and sign in there.', installGo: 'Install the app'
     },
     gr: {
       title: 'Κουίζ στην τάξη', intro: 'Εγγραφείτε με το όνομα, το τμήμα και το email σας και γράψτε τον κωδικό αίθουσας από την οθόνη. Η βαθμολογία σας καταγράφεται για τον βαθμό του μαθήματος.',
@@ -42,7 +52,17 @@
       lockedT: 'Η ερώτηση κλειδώθηκε', lockedB: 'Φύγατε από την εφαρμογή κατά τη διάρκεια της ερώτησης. Κλειδώθηκε και ο διδάσκων το βλέπει.',
       cont: 'Επόμενη ερώτηση', doneT: 'Το κουίζ ολοκληρώθηκε', doneB: 'Οι απαντήσεις σας αποθηκεύτηκαν. Μπορείτε να κλείσετε τη σελίδα.',
       lobT: 'Έχετε συνδεθεί', lobB: 'Περιμένετε εδώ. Το κουίζ ξεκινά όταν ο διδάσκων πατήσει Έναρξη. Η σελίδα συνεχίζει αυτόματα.', pendT: 'Αναμονή για τον διδάσκοντα', pendB: 'Η συσκευή σας περιμένει έγκριση. Η σελίδα συνεχίζει αυτόματα.', closedT: 'Το κουίζ έκλεισε', closedB: 'Το κουίζ έκλεισε. Οι αναπάντητες ερωτήσεις μετρούν ως λάθος.',
-      sendFail: 'Αποτυχία αποθήκευσης. Πατήστε ξανά την απάντησή σας.', session: 'Η συνεδρία έληξε. Ξεκινήστε ξανά.', as: 'Συνδεδεμένος ως'
+      sendFail: 'Αποτυχία αποθήκευσης. Πατήστε ξανά την απάντησή σας.', session: 'Η συνεδρία έληξε. Ξεκινήστε ξανά.', as: 'Συνδεδεμένος ως',
+      rulesT: 'Πριν ξεκινήσετε', rulesIntro: 'Το κουίζ ελέγχει ότι η οθόνη μένει στο κουίζ.',
+      rulesL1: 'Μην ανοίξετε κανέναν βοηθό (Gemini, Circle to Search, Siri, ChatGPT).',
+      rulesL2: 'Μην αλλάξετε εφαρμογή και μην κατεβάσετε τις ειδοποιήσεις.',
+      rulesL3: 'Κάθε απώλεια εστίασης κλειδώνει την ερώτηση.',
+      rulesNote: 'Στο Android θα σας ζητηθεί να χρησιμοποιήσετε την εφαρμογή CAMM Quiz.', rulesGo: 'Κατάλαβα, έναρξη',
+      warn1T: 'Προειδοποίηση: το κουίζ έχασε την εστίαση', warn2T: 'Δεύτερη απώλεια εστίασης',
+      warn1B: function (s) { return 'Κάτι άνοιξε πάνω από το κουίζ για ' + s + ' δ. Η ερώτηση κλειδώθηκε και μετρά ως λάθος. Την επόμενη φορά ειδοποιείται ο διδάσκων.'; },
+      warn2B: 'Ο διδάσκων το βλέπει τώρα στον πίνακα, με τις ώρες. Κλείστε κάθε άλλη εφαρμογή και βοηθό πριν συνεχίσετε.',
+      warnGo: function (n) { return 'Συνέχεια στην ερώτηση ' + n; },
+      installT: 'Εγκαταστήστε την εφαρμογή CAMM Quiz για να συνεχίσετε', installB: 'Στο Android το κουίζ γίνεται μέσα από την εφαρμογή CAMM Quiz. Εγκαταστήστε την, ανοίξτε την και συνδεθείτε εκεί.', installGo: 'Εγκατάσταση εφαρμογής'
     }
   };
 
@@ -246,7 +266,8 @@
   function noQuizScreen() { show(el('div', { class: 'page' }, el('h1', {}, t('title')), el('div', { class: 'band' }, t('noQuiz')))); }
 
   function doneScreen(closed) {
-    stopTick(); setLeaveGuard(false); clearTimeout(S.graceTimer);
+    stopTick(); setLeaveGuard(false); clearTimeout(S.graceTimer); S.fl = null;
+    bridgePost({ kind: 'quiz_done' });
     show(el('div', { class: 'page' }, el('h1', {}, t(closed ? 'closedT' : 'doneT')), el('div', { class: 'band ok' }, t(closed ? 'closedB' : 'doneB'))));
   }
 
@@ -264,8 +285,61 @@
 
   function lockedScreen() {
     stopTick(); setLeaveGuard(false);
+    if (S.fl && S.fl.back) { focusWarnScreen(); return; }
     show(el('div', { class: 'page' }, el('div', { class: 'locked' }, el('h1', {}, t('lockedT')), el('p', {}, t('lockedB'))),
       el('p', {}, el('button', { class: 'btn block', type: 'button', style: 'margin-top:16px', onclick: loadNext }, t('cont')))));
+  }
+
+  /* ---------- device, app bridge, rules, install ---------- */
+  var UA = navigator.userAgent || '';
+  var IS_ANDROID = /Android/i.test(UA);
+  var IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function inApp() { return !!window.CAMM_APP; }
+  function deviceTag() {
+    var a = window.CAMM_APP;
+    if (a) return 'app_' + (a.platform === 'ios' ? 'ios' : a.platform === 'android' ? 'android' : 'other');
+    return IS_ANDROID ? 'web_android' : IS_IOS ? 'web_ios' : 'web_other';
+  }
+  function bridgePost(o) {
+    try { if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) window.ReactNativeWebView.postMessage(JSON.stringify(o)); } catch (e) {}
+  }
+  var startSent = false, pinPosted = false;
+  function sendEvent(kind, idx, dur) {
+    if (!S.sess) return Promise.resolve(null);
+    return rpc('cut_camm311_quiz_event', { p_attempt: S.sess.attempt, p_token: S.sess.token, p_kind: kind,
+      p_idx: idx == null ? null : idx, p_dur_ms: dur == null ? null : Math.round(dur), p_client: deviceTag() }, true).catch(function () { return null; });
+  }
+  function sendStart() { if (startSent || !S.sess) return; startSent = true; sendEvent('app_start'); }
+
+  function mustInstall() { return !!(S.info && S.info.require_app === 'android' && IS_ANDROID && !inApp()); }
+  function installScreen() {
+    stopTick(); setLeaveGuard(false); clearTimeout(S.graceTimer);
+    show(el('div', { class: 'page' }, el('h1', {}, t('installT')), el('div', { class: 'band' }, t('installB')),
+      el('p', {}, el('a', { class: 'btn block', href: '/app/', style: 'margin-top:16px;text-align:center;text-decoration:none' }, t('installGo')))));
+  }
+  function rulesDone() { return !!(S.sess && S.sess.rules); }
+  function rulesScreen() {
+    stopTick(); setLeaveGuard(false); clearTimeout(S.graceTimer);
+    show(el('div', { class: 'page' }, el('h1', {}, t('rulesT')), el('p', { class: 'lead' }, t('rulesIntro')),
+      el('ul', { class: 'rules' }, el('li', {}, t('rulesL1')), el('li', {}, t('rulesL2')), el('li', {}, t('rulesL3'))),
+      el('div', { class: 'band' }, t('rulesNote')),
+      el('p', {}, el('button', { class: 'btn block', type: 'button', style: 'margin-top:16px', onclick: function () {
+        S.sess.rules = true; try { localStorage.setItem(SKEY, JSON.stringify(S.sess)); } catch (x) {}
+        loadNext();
+      } }, t('rulesGo')))));
+  }
+
+  function focusWarnScreen() {
+    stopTick(); setLeaveGuard(false);
+    var f = S.fl, count = f.count || 1, flag = f.flag || 2, red = count >= flag;
+    var next = (S.prevIdx != null ? S.prevIdx : 0) + 2;
+    var last = S.sess && S.sess.n && next > S.sess.n;
+    var secs = Math.max(1, Math.round((f.dur || 2000) / 1000));
+    show(el('div', { class: 'page' }, el('div', { class: 'warnbox' + (red ? ' red' : '') },
+      el('h1', {}, t(red ? 'warn2T' : 'warn1T')),
+      el('p', {}, red ? t('warn2B') : t('warn1B')(secs)),
+      red ? el('p', {}, t('warn1B')(secs).replace(/ (Next time|Την επόμενη).*$/, '')) : null),
+      el('p', {}, el('button', { class: 'btn block', type: 'button', style: 'margin-top:16px', onclick: loadNext }, last ? t('cont') : t('warnGo')(next)))));
   }
 
   var timerNode, trackNode, deadline = 0, total = 30000;
@@ -291,6 +365,7 @@
     deadline = q._dl;
     total = Math.max((S.info && S.info.seconds * 1000) || 60000, q.remaining_ms);
     setLeaveGuard(true);
+    if (q.idx === 0 && !pinPosted) { pinPosted = true; bridgePost({ kind: 'start_pin' }); }
     startTick();
   }
 
@@ -338,8 +413,11 @@
   }
 
   function loadNext() {
-    clearTimeout(S.graceTimer); S.locked = false;
+    clearTimeout(S.graceTimer); S.locked = false; S.fl = null;
     if (!S.sess) { route(); return; }
+    if (mustInstall()) { installScreen(); return; }
+    sendStart();
+    if (!rulesDone()) { rulesScreen(); return; }
     var prev = S.q ? S.q.idx : (S.prevIdx != null ? S.prevIdx : -1);
     rpc('cut_camm311_quiz_next', { p_attempt: S.sess.attempt, p_token: S.sess.token }).then(function (q) {
       if (q.error === 'closed' || q.closed) { S.q = null; doneScreen(true); }
@@ -366,14 +444,62 @@
   }
   /* back in the app: go straight to the next question (after the leave is saved, so the locked one is never served again) */
   function comeBack() {
-    if (!S.locked || !S.sess || S.returning) return;
+    if (!S.locked || !S.sess || S.returning || S.fl) return;
     S.returning = true;
     Promise.resolve(S.leaveP).then(function () { S.returning = false; if (S.locked) loadNext(); });
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leave(); else comeBack(); });
   window.addEventListener('pageshow', comeBack);
-  var blurCount = 0; window.addEventListener('blur', function () { blurCount++; }); /* blur only counts; it never locks (visibilitychange and pagehide do) */
   window.addEventListener('pagehide', leave);
+
+  /* ---------- focus rule: something on top of the quiz for over 2 s locks the question ---------- */
+  var FOCUS_MS = 2000, fAway = 0;
+  function focusLoss(kind, dur) {
+    if (!guard || !S.q || !S.sess) return;
+    guard = false; stopTick(); clearTimeout(S.graceTimer);
+    var idx = S.q.idx; S.prevIdx = idx; S.locked = true; S.q = null;
+    var f = S.fl = { dur: dur, back: false, count: 1, flag: 2 };
+    S.leaveP = sendEvent(kind, idx, dur).then(function (r) {
+      if (r && r.focus_lost != null) { f.count = r.focus_lost; f.flag = r.flag || 2; }
+      if (f.back && S.fl === f && S.locked) focusWarnScreen();
+    });
+    lockedScreen();
+  }
+  function focusBackNow(dur) {
+    var f = S.fl;
+    if (f && !f.back) {
+      if (dur) f.dur = dur;
+      f.back = true;
+      Promise.resolve(S.leaveP).then(function () { if (S.fl === f && S.locked) focusWarnScreen(); });
+    }
+  }
+  function focusTick() {
+    var on = document.hasFocus() && document.visibilityState !== 'hidden', now = Date.now();
+    if (on) {
+      if (fAway) {
+        var d = now - fAway; fAway = 0;
+        if (S.fl && !S.fl.back) focusBackNow(d);
+        else if (guard && S.q && d >= 150) sendEvent('blur', S.q.idx, d);
+      }
+    } else {
+      if (!fAway) fAway = now;
+      else if (guard && S.q && now - fAway >= FOCUS_MS) focusLoss('focus_lost', now - fAway);
+    }
+  }
+  window.addEventListener('blur', function () { if (!fAway) fAway = Date.now(); });
+  window.addEventListener('focus', focusTick);
+  window.addEventListener('resize', focusTick);
+  setInterval(focusTick, 500);
+
+  /* ---------- app bridge: the CAMM Quiz app (screen pinning, focus) reports through a window event ---------- */
+  window.addEventListener('camm-app', function (e) {
+    var d = (e && e.detail) || {}, k = d.kind, dur = d.dur_ms || 0;
+    if (k === 'pinned') sendEvent('pinned');
+    else if (k === 'secure') sendEvent('secure');
+    else if (k === 'unpinned') { sendEvent('unpinned', S.q ? S.q.idx : null, dur); focusLoss('focus_lost', dur || FOCUS_MS); focusBackNow(dur); }
+    else if (k === 'focus_lost') { focusLoss('focus_lost', dur || FOCUS_MS); focusBackNow(dur); }
+    else if (k === 'focus_back') focusBackNow(dur);
+  });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   /* ---------- start ---------- */

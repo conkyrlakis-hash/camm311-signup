@@ -16,7 +16,13 @@
       sLeft: function (n) { return 'Left app x' + n; }, sDup: 'Second start blocked', sReset: 'Reset waiting', sPend: 'Waiting for approval', sDone: 'Finished', sRun: 'In progress', sTime: function (n) { return 'Timeouts ' + n; },
       rollT: function (a, b) { return 'Signed in: ' + a + ' of ' + b + ' signed up'; }, missingT: 'Not signed in yet', allIn: 'Everyone who signed up is in.',
       startQ: 'Start quiz', startConfirm: function (n) { return 'Start the quiz now for ' + n + ' signed-in students? Their 60-second questions begin at once.'; }, runningT: function (h) { return 'Quiz running since ' + h; }, lobbyT: 'Waiting room: students see a wait screen until you press Start.',
-      csv: 'Download scores (CSV)', reset: 'Reset device', confirm: 'Reset the device for ', students: 'students', none: 'No one has started yet.'
+      csv: 'Download scores (CSV)', reset: 'Reset device', confirm: 'Reset the device for ', students: 'students', none: 'No one has started yet.',
+      device: 'Device', focus: 'Focus', avgS: 'Avg s / answer', focusLost: function (n) { return 'Focus lost x' + n; }, pinned: 'Pinned',
+      dev: { web_android: 'Android web', web_ios: 'iPhone web', web_other: 'Other web', app_android: 'Android app', app_ios: 'iPhone app', app_other: 'App' },
+      evKind: { blur: 'Short blur', focus_lost: 'Focus lost', hidden: 'Left the app', resize: 'Resize', unpinned: 'Unpinned', pinned: 'Pinned', app_start: 'Started', secure: 'Secure' },
+      evQ: 'Question', evNone: 'No events.', evTime: 'Time', evEvent: 'Event', evDur: 'Seconds',
+      fsT: 'Focus rule settings', fsWarn: 'Warn at loss number', fsFlag: 'Show red at loss number', fsClose: 'Close the quiz at loss number (empty = off)', fsReq: 'Require the app',
+      fsReqNone: 'No', fsReqAndroid: 'Android phones', fsSave: 'Save settings', fsSaved: 'Settings saved.', fsBad: 'Check the numbers.'
     },
     gr: {
       code: 'Κωδικός διδάσκοντα', open: 'Άνοιγμα πίνακα', bad: 'Λάθος κωδικός διδάσκοντα.', later: 'Πολλοί λάθος κωδικοί. Ο πίνακας σταματά για λίγα λεπτά.', notSet: 'Ο κωδικός διδάσκοντα δεν έχει οριστεί ακόμη. Δείτε την επικεφαλίδα του αρχείου SQL.',
@@ -30,20 +36,28 @@
       sLeft: function (n) { return 'Έφυγε από εφαρμογή x' + n; }, sDup: 'Αποκλείστηκε δεύτερη εκκίνηση', sReset: 'Αναμονή επαναφοράς', sPend: 'Αναμονή έγκρισης', sDone: 'Ολοκληρώθηκε', sRun: 'Σε εξέλιξη', sTime: function (n) { return 'Εκπρόθεσμες ' + n; },
       rollT: function (a, b) { return 'Συνδεδεμένοι: ' + a + ' από ' + b + ' εγγεγραμμένους'; }, missingT: 'Δεν έχουν συνδεθεί ακόμη', allIn: 'Όλοι οι εγγεγραμμένοι έχουν συνδεθεί.',
       startQ: 'Έναρξη κουίζ', startConfirm: function (n) { return 'Έναρξη του κουίζ τώρα για ' + n + ' συνδεδεμένους φοιτητές; Οι ερωτήσεις των 60 δευτερολέπτων ξεκινούν αμέσως.'; }, runningT: function (h) { return 'Το κουίζ τρέχει από ' + h; }, lobbyT: 'Αίθουσα αναμονής: οι φοιτητές βλέπουν οθόνη αναμονής μέχρι να πατήσετε Έναρξη.',
-      csv: 'Λήψη βαθμολογιών (CSV)', reset: 'Επαναφορά συσκευής', confirm: 'Επαναφορά συσκευής για ', students: 'φοιτητές', none: 'Κανείς δεν έχει ξεκινήσει ακόμη.'
+      csv: 'Λήψη βαθμολογιών (CSV)', reset: 'Επαναφορά συσκευής', confirm: 'Επαναφορά συσκευής για ', students: 'φοιτητές', none: 'Κανείς δεν έχει ξεκινήσει ακόμη.',
+      device: 'Συσκευή', focus: 'Εστίαση', avgS: 'Μ.ό. δ / απάντηση', focusLost: function (n) { return 'Απώλεια εστίασης x' + n; }, pinned: 'Καρφιτσωμένο',
+      dev: { web_android: 'Android web', web_ios: 'iPhone web', web_other: 'Άλλο web', app_android: 'Android εφαρμογή', app_ios: 'iPhone εφαρμογή', app_other: 'Εφαρμογή' },
+      evKind: { blur: 'Σύντομη απώλεια', focus_lost: 'Απώλεια εστίασης', hidden: 'Έφυγε από την εφαρμογή', resize: 'Αλλαγή μεγέθους', unpinned: 'Ξεκαρφιτσώθηκε', pinned: 'Καρφιτσώθηκε', app_start: 'Έναρξη', secure: 'Ασφαλής οθόνη' },
+      evQ: 'Ερώτηση', evNone: 'Κανένα συμβάν.', evTime: 'Ώρα', evEvent: 'Συμβάν', evDur: 'Δευτερόλεπτα',
+      fsT: 'Ρυθμίσεις κανόνα εστίασης', fsWarn: 'Προειδοποίηση στην απώλεια αρ.', fsFlag: 'Κόκκινο στην απώλεια αρ.', fsClose: 'Κλείσιμο κουίζ στην απώλεια αρ. (κενό = όχι)', fsReq: 'Απαίτηση εφαρμογής',
+      fsReqNone: 'Όχι', fsReqAndroid: 'Android κινητά', fsSave: 'Αποθήκευση ρυθμίσεων', fsSaved: 'Οι ρυθμίσεις αποθηκεύτηκαν.', fsBad: 'Ελέγξτε τους αριθμούς.'
     }
   };
   var lang = 'en';
   try { lang = localStorage.getItem('camm311_quiz_lang') || 'en'; } catch (e) {}
   var code = '', quizId = null, timer = 0, data = null, showScores = false, notice = '';
   /* board view state: column sort, one-student search, and who just finished (banner on top for 60 s) */
-  var sortKey = 'name', sortDir = 1, find = '', doneAt = null;
+  var sortKey = 'name', sortDir = 1, find = '', doneAt = null, expanded = {}, fdraft = null, fsMsg = '', fsOpen = false;
   function sortVal(s, k) {
     if (k === 'progress') return s.n ? s.answered / s.n : 0;
     if (k === 'correct') return s.correct == null ? -1 : s.correct;
+    if (k === 'focus') return s.focus_lost || 0;
+    if (k === 'avg') return s.avg_s == null ? -1 : Number(s.avg_s);
     return String(s[k] || '').toLowerCase();
   }
-  function sortBy(k) { if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === 'name' || k === 'section') ? 1 : -1; } draw(); }
+  function sortBy(k) { if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === 'name' || k === 'section' || k === 'client') ? 1 : -1; } draw(); }
   try { code = sessionStorage.getItem('camm311_quiz_lect') || ''; } catch (e) {}
   var main = document.getElementById('main');
   function t(k) { return T[lang][k]; }
@@ -124,9 +138,9 @@
   }
   function downloadCsv() {
     var q = function (v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-    var lines = ['Name,Section,Answered,Correct,Out of,Left app,Timeouts,Finished'];
+    var lines = ['Name,Section,Answered,Correct,Out of,Left app,Timeouts,Finished,Device,Focus lost,Avg seconds'];
     (data && data.students || []).forEach(function (s) {
-      lines.push([q(s.name), q(s.section), s.answered, s.correct, s.n, s.left || 0, s.timeouts || 0, s.finished ? 'yes' : 'no'].join(','));
+      lines.push([q(s.name), q(s.section), s.answered, s.correct, s.n, s.left || 0, s.timeouts || 0, s.finished ? 'yes' : 'no', q(devLabel(s.client)), s.focus_lost || 0, s.avg_s == null ? '' : s.avg_s].join(','));
     });
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -134,10 +148,44 @@
     a.download = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_CAMM311_quiz_scores.csv';
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
+  function fmtTime(iso) {
+    var d = new Date(iso); if (isNaN(d.getTime())) return '';
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function devLabel(c) { return c ? (t('dev')[c] || c) : ''; }
+  function saveFocus() {
+    var w = parseInt(fdraft.warn, 10), f = parseInt(fdraft.flag, 10), c = String(fdraft.close).trim() === '' ? null : parseInt(fdraft.close, 10);
+    if (!(w >= 1 && w <= 10) || !(f >= 1 && f <= 20) || (c !== null && !(c >= 1 && c <= 30))) { fsMsg = t('fsBad'); draw(); return; }
+    act('cut_camm311_quiz_set_focus', { p_warn: w, p_flag: f, p_close: c, p_require_app: fdraft.req }, function (d) {
+      if (d && d.ok) { fsMsg = t('fsSaved'); fdraft = null; } else fsMsg = t('fsBad');
+    });
+  }
+  function focusBox() {
+    var cur = data.focus || {};
+    if (!fdraft) fdraft = { warn: cur.warn == null ? 1 : cur.warn, flag: cur.flag == null ? 2 : cur.flag, close: cur.close == null ? '' : cur.close, req: cur.require_app || 'none' };
+    var num = function (key, label) {
+      var inp = el('input', { type: 'number', min: '1', 'data-fs': key, style: 'width:80px;padding:6px 8px;font-size:16px', oninput: function () { fdraft[key] = inp.value; } });
+      inp.value = fdraft[key];
+      return el('label', { style: 'display:block;margin:6px 0' }, label + ' ', inp);
+    };
+    var sel = el('select', { 'data-fs': 'req', style: 'padding:6px 8px;font-size:16px', onchange: function () { fdraft.req = sel.value; } },
+      el('option', { value: 'none' }, t('fsReqNone')), el('option', { value: 'android' }, t('fsReqAndroid')));
+    sel.value = fdraft.req;
+    var det = el('details', { class: 'panel', id: 'focusset', style: 'margin:10px 0', ontoggle: function (e) { fsOpen = e.target.open; } },
+      el('summary', { style: 'cursor:pointer;font-weight:600' }, t('fsT')),
+      num('warn', t('fsWarn')), num('flag', t('fsFlag')), num('close', t('fsClose')),
+      el('label', { style: 'display:block;margin:6px 0' }, t('fsReq') + ' ', sel),
+      el('button', { class: 'btn small', id: 'fssave', type: 'button', onclick: saveFocus }, t('fsSave')),
+      fsMsg ? el('span', { style: 'margin-left:10px' }, fsMsg) : null);
+    if (fsOpen) det.setAttribute('open', 'open');
+    return det;
+  }
   function toggleScores() { showScores = !showScores; poll(); }
 
   function draw() {
     if (!data) return;
+    if (document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-fs')) return;
     var rows = data.students || [];
     var hadFocus = document.activeElement && document.activeElement.id === 'findbox';
     var now = Date.now(), first = doneAt === null;
@@ -189,6 +237,7 @@
     if (pend) bar.appendChild(el('button', { class: 'btn', id: 'approveall', type: 'button', onclick: function () { approve(null); } }, t('approveAll') + ' (' + pend + ')'));
     if (!warn.length) bar.appendChild(el('button', { class: 'btn ghost small', id: 'clearblocks', type: 'button', style: 'margin-left:8px', onclick: clearBlocks }, t('clear')));
     page.appendChild(bar);
+    page.appendChild(focusBox());
     page.appendChild(el('div', { class: 'legend' }, el('span', { class: 'r' }, t('legR')), el('span', { class: 'a' }, t('legA')), el('span', { class: 'g' }, t('legG'))));
     if (justDone.length) {
       page.insertBefore(el('div', { class: 'band', id: 'justdone', style: 'background:#0b7a99;color:#fff;font-size:22px;font-weight:600;padding:14px 18px;margin-bottom:12px' },
@@ -205,13 +254,14 @@
       var arrow = sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '';
       return el('th', { class: cls || '', style: 'cursor:pointer;user-select:none', title: 'Sort', onclick: function () { sortBy(k); } }, label + arrow);
     }
-    var cols = [sh('name', t('student')), sh('section', t('section')), sh('progress', t('progress'))];
+    var cols = [sh('name', t('student')), sh('section', t('section')), sh('progress', t('progress')), sh('client', t('device')), sh('focus', t('focus')), sh('avg', t('avgS'), 'avg')];
     if (scores) cols.push(sh('correct', t('correct'), 'num'));
     cols.push(el('th', {}, t('status')), el('th', {}, t('action')));
     var head = el('tr', {}); cols.forEach(function (c) { head.appendChild(c); });
     var tb = el('tbody');
     view.forEach(function (s) {
-      var cls = s.left > 0 ? 'red' : (s.dup > 0 || s.reset_pending || s.pending ? 'amber' : '');
+      var flagAt = (data.focus && data.focus.flag) || 2, fl = s.focus_lost || 0;
+      var cls = s.left > 0 || fl >= flagAt ? 'red' : (s.dup > 0 || s.reset_pending || s.pending || fl > 0 ? 'amber' : '');
       var tags = [];
       if (s.left > 0) tags.push(el('span', { class: 'tag r' }, t('sLeft')(s.left)));
       if (s.pending) tags.push(el('span', { class: 'tag a' }, t('sPend')));
@@ -223,14 +273,29 @@
       var pct = s.n ? Math.round(100 * s.answered / s.n) : 0;
       var tr = el('tr', { class: cls },
         el('td', {}, s.name), el('td', {}, s.section || ''),
-        el('td', {}, el('span', { class: 'prog' }, el('i', { style: 'width:' + pct + '%' })), s.answered + '/' + s.n));
+        el('td', {}, el('span', { class: 'prog' }, el('i', { style: 'width:' + pct + '%' })), s.answered + '/' + s.n),
+        el('td', {}, devLabel(s.client)),
+        el('td', {}, fl > 0 ? el('span', { class: 'tag ' + (fl >= flagAt ? 'r' : 'a') }, t('focusLost')(fl)) : null, s.pinned ? el('span', { class: 'tag b', style: fl > 0 ? 'margin-left:4px' : '' }, t('pinned')) : null),
+        el('td', { class: 'avg' }, s.avg_s == null ? '' : Number(s.avg_s).toFixed(1)));
+      tr.setAttribute('data-att', s.attempt); tr.style.cursor = 'pointer';
+      tr.addEventListener('click', function () { expanded[s.attempt] = !expanded[s.attempt]; draw(); });
       if (scores) tr.appendChild(el('td', { class: 'num' }, String(s.correct)));
       tr.appendChild(el('td', {}, tags.reduce(function (acc, n) { acc.appendChild(n); acc.appendChild(document.createTextNode(' ')); return acc; }, document.createElement('span'))));
-      var acts = el('td', {});
+      var acts = el('td', { onclick: function (e) { e.stopPropagation(); } });
       if (s.pending) acts.appendChild(el('button', { class: 'btn small', type: 'button', onclick: function () { approve(s); } }, t('approve')));
       acts.appendChild(el('button', { class: 'btn ghost small', type: 'button', onclick: function () { resetDev(s); } }, t('reset')));
       tr.appendChild(acts);
       tb.appendChild(tr);
+      if (expanded[s.attempt]) {
+        var evs = s.events || [], inner = el('table', { class: 'evtab' }, el('thead', {}, el('tr', {}, el('th', {}, t('evTime')), el('th', {}, t('evEvent')), el('th', {}, t('evQ')), el('th', { class: 'num' }, t('evDur')))));
+        var eb = el('tbody');
+        evs.forEach(function (ev) {
+          eb.appendChild(el('tr', {}, el('td', {}, fmtTime(ev.at)), el('td', {}, t('evKind')[ev.kind] || ev.kind), el('td', {}, ev.idx == null ? '' : String(ev.idx + 1)),
+            el('td', { class: 'num' }, ev.dur_ms ? (ev.dur_ms / 1000).toFixed(1) : '')));
+        });
+        inner.appendChild(eb);
+        tb.appendChild(el('tr', { class: 'evrow' }, el('td', { colspan: String(cols.length) }, evs.length ? inner : el('span', { class: 'lab' }, t('evNone')))));
+      }
     });
     page.appendChild(el('table', { class: 'board' }, el('thead', {}, head), tb));
     if (!rows.length) page.appendChild(el('p', { class: 'lead', style: 'margin-top:14px' }, t('none')));

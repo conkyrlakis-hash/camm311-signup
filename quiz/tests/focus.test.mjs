@@ -1,0 +1,134 @@
+// PGlite tests for quiz/sql/2026-12-03_camm311_quiz_focus.sql (runs the SQL in an in-memory Postgres, no Supabase involved).
+// Run: npm i @electric-sql/pglite && node quiz/tests/focus.test.mjs
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const rd = (f) => fs.readFileSync(path.join(dir, '../sql/' + f), 'utf8');
+const BASE = rd('2026-11-19_camm311_quiz.sql'), FOCUS = rd('2026-12-03_camm311_quiz_focus.sql'), FRB = rd('2026-12-03_camm311_quiz_focus_rollback.sql');
+
+const db = new PGlite({ extensions: { pgcrypto } });
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log('PASS', m); } else { fail++; console.log('FAIL', m); } };
+const q = async (sql, params) => (await db.query(sql, params)).rows;
+const j = async (sql, params) => (await q(sql, params))[0].r;
+const su = async (sql, params) => { await db.exec('reset role'); const r = await q(sql, params); await db.exec('set role anon'); return r; };
+const sux = async (sql) => { await db.exec('reset role'); await db.exec(sql); await db.exec('set role anon'); };
+const throws = async (sql, params) => { try { await q(sql, params); return false; } catch (e) { return true; } };
+
+await db.exec(`create role anon nologin; create role authenticated nologin; create schema extensions;
+  create extension pgcrypto with schema extensions;
+  create table public.cut_camm311_signups (id uuid primary key default gen_random_uuid(), first_name text, surname text, email text, section text);
+  insert into public.cut_camm311_signups(first_name,surname,email,section) values
+   ('Anna','Demo','anna@test.example','CAMM 311.2 (EN)'),('Nikos','Demo','nikos@test.example','CAMM 311.1 (GR)'),
+   ('Vera','Demo','vera@test.example','CAMM 311.2 (EN)');
+  grant usage on schema public, extensions to anon;`);
+await db.exec(BASE);
+const LECT = 'lecturer-secret-9';
+await db.exec(`update cut_camm311_quiz set active=true, opens_at=now()-interval '1 hour', closes_at=now()+interval '1 hour', approve_devices=false, run_at=now()-interval '1 hour'`);
+await q(`select public.cut_camm311_quiz_admin_set_lecturer(1,$1)`, [LECT]);
+
+// students first, BEFORE the focus SQL: scores must not change when it is applied
+await db.exec('set role anon');
+const ROOM = (await j(`select public.cut_camm311_quiz_room_regen(1,$1) r`, [LECT])).room;
+const start = (em) => j(`select public.cut_camm311_quiz_start($1,1,$2) r`, [em, ROOM]);
+const anna = await start('anna@test.example'), nik = await start('nikos@test.example'), vera = await start('vera@test.example');
+const nx = (s) => j(`select public.cut_camm311_quiz_next($1,$2) r`, [s.attempt, s.token]);
+const sub = (s, idx, pos) => j(`select public.cut_camm311_quiz_submit($1,$2,$3,$4) r`, [s.attempt, s.token, idx, pos]);
+const a0 = await nx(anna); await sub(anna, a0.idx, 0);
+const before = await q(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
+const sc = (b) => JSON.stringify(b[0].r.students.map((s) => [s.name, s.answered, s.correct, s.left, s.timeouts]));
+const scoresBefore = sc(before);
+
+// ---- apply the focus SQL (twice: idempotent), as the owner would
+await db.exec('reset role');
+await db.exec(FOCUS); ok(true, 'focus SQL loads (one transaction)');
+await db.exec(FOCUS); ok(true, 'focus SQL applied twice: idempotent');
+await db.exec('set role anon');
+ok(sc(await q(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT])) === scoresBefore, 'existing scores, answered, left, timeouts unchanged after applying');
+const cols = (await su(`select focus_warn, focus_flag, focus_close, require_app from cut_camm311_quiz`))[0];
+ok(cols.focus_warn === 1 && cols.focus_flag === 2 && cols.focus_close === null && cols.require_app === 'none', 'defaults: warn 1, flag 2, close OFF, require_app none');
+ok((await j(`select public.cut_camm311_quiz_info() r`)).require_app === 'none', 'info carries require_app');
+
+// ---- RLS and grants
+ok(await throws(`select * from public.cut_camm311_quiz_events`), 'anon cannot read events');
+ok(await throws(`insert into public.cut_camm311_quiz_events(attempt_id, kind) values (gen_random_uuid(), 'blur')`), 'anon cannot write events directly');
+ok(await throws(`select public.cut_camm311_quiz_focus_finish('${anna.attempt}')`), 'focus_finish helper not callable by anon');
+ok(await throws(`select * from public.cut_camm311_quiz_events_id_seq`), 'anon cannot read the events sequence');
+
+// ---- event RPC
+const ev = (s, kind, idx = null, dur = null, client = null) => j(`select public.cut_camm311_quiz_event($1,$2,$3,$4,$5,$6) r`, [s.attempt, s.token, kind, idx, dur, client]);
+ok(await throws(`select public.cut_camm311_quiz_event($1,gen_random_uuid(),'blur')`, [anna.attempt]), 'wrong token: bad_session');
+ok((await ev(anna, 'sneeze')).error === 'bad_kind', 'unknown kind refused');
+const r0 = await ev(anna, 'app_start', null, null, 'web_android');
+ok(r0.ok === true && r0.focus_lost === 0 && r0.warn === 1 && r0.flag === 2 && r0.close === null, 'app_start recorded, returns count 0 and thresholds');
+const rb = await ev(anna, 'blur', 1, 800, 'web_android');
+ok(rb.focus_lost === 0, 'a short blur is logged but does not count as a focus loss');
+const a1 = await nx(anna);   // question idx 1 open
+const ans1 = (await su(`select state from cut_camm311_quiz_answers where attempt_id=$1 and idx=$2`, [anna.attempt, a1.idx]))[0];
+ok(ans1.state === 'open', 'question is open before the loss');
+const r1 = await ev(anna, 'focus_lost', a1.idx, 5200, 'web_android');
+ok(r1.focus_lost === 1 && r1.finished === false, 'focus_lost counts 1');
+ok((await su(`select state from cut_camm311_quiz_answers where attempt_id=$1 and idx=$2`, [anna.attempt, a1.idx]))[0].state === 'left', 'focus_lost locks the open question (state left, counts wrong)');
+ok((await sub(anna, a1.idx, 0)).reason === 'left', 'the locked question cannot be answered afterwards');
+const r2 = await ev(anna, 'focus_lost', null, 3000, 'web_android');
+ok(r2.focus_lost === 2 && r2.finished === false, 'second loss: count 2, quiz not closed (close is OFF by default)');
+const r3 = await ev(anna, 'focus_lost', null, 1000, 'web_android');
+ok(r3.focus_lost === 3 && r3.finished === false && (await su(`select count(*) c from cut_camm311_quiz_answers where attempt_id=$1`, [anna.attempt]))[0].c < 6, 'third loss with close OFF: attempt keeps running');
+ok((await ev(anna, 'resize', 2, 0, 'web_android')).focus_lost === 3 && (await ev(anna, 'hidden', 2, 0)).focus_lost === 3 && (await ev(anna, 'pinned', null, 0, 'app_android')).ok, 'resize, hidden, pinned are logged, not counted');
+
+// ---- cap of 300 events per attempt
+await sux(`insert into cut_camm311_quiz_events(attempt_id, kind) select '${vera.attempt}', 'blur' from generate_series(1, 299)`);
+await ev(vera, 'blur'); await ev(vera, 'blur'); await ev(vera, 'blur');
+ok(Number((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1`, [vera.attempt]))[0].c) === 300, 'events are capped at 300 per attempt');
+
+// ---- board
+const bd = await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
+const sa = bd.students.find((s) => s.name === 'Anna Demo'), sn = bd.students.find((s) => s.name === 'Nikos Demo');
+ok(sa.focus_lost === 3 && Math.abs(sa.focus_secs - 9.2) < 0.01 && sa.client === 'web_android', 'board: focus_lost 3, focus_secs 9.2, client web_android');
+ok(Array.isArray(sa.events) && sa.events.length >= 6 && sa.events[0].at && sa.events.some((e) => e.kind === 'focus_lost' && e.dur_ms === 5200 && e.idx === a1.idx), 'board: events list has time, kind, idx, dur_ms');
+ok(sa.pinned === true && sn.focus_lost === 0 && Array.isArray(sn.events) && sn.events.length === 0 && sn.client === undefined, 'board: pinned flag; a quiet student shows 0, no events, no client');
+ok(typeof sa.avg_s === 'number' && sa.avg_s >= 0 && sn.avg_s === undefined, 'board: avg answer seconds (only for students who answered)');
+ok(bd.focus.warn === 1 && bd.focus.flag === 2 && bd.focus.close === null && bd.focus.require_app === 'none', 'board carries the four settings (close null = off)');
+const bad = await j(`select public.cut_camm311_quiz_board(1,'bad') r`);
+ok(bad.error === 'forbidden', 'board with a wrong code still forbidden');
+
+// ---- settings RPC
+const sf = (...a) => j(`select public.cut_camm311_quiz_set_focus(1,$1,$2,$3,$4,$5) r`, [LECT, ...a]);
+ok((await j(`select public.cut_camm311_quiz_set_focus(1,'bad',1,2,null,'none') r`)).error === 'forbidden', 'set_focus with a wrong code: forbidden');
+ok((await sf(0, 2, null, 'none')).error === 'bad_value' && (await sf(1, 2, 99, 'none')).error === 'bad_value' && (await sf(1, 2, null, 'ios')).error === 'bad_value', 'set_focus refuses out-of-range values');
+ok((await sf(2, 3, 3, 'android')).ok === true, 'set_focus: warn 2, flag 3, close 3, require_app android');
+ok((await j(`select public.cut_camm311_quiz_info() r`)).require_app === 'android', 'info now says require_app android');
+
+// ---- 3rd-loss close ON: remaining questions become wrong, attempt finishes
+await ev(nik, 'focus_lost', null, 2500, 'web_ios');
+await ev(nik, 'focus_lost', null, 2500, 'web_ios');
+const fin = await ev(nik, 'focus_lost', null, 2500, 'web_ios');
+ok(fin.finished === true && fin.close === 3, 'close ON: the 3rd loss finishes the attempt');
+const rows = await su(`select state, count(*) c from cut_camm311_quiz_answers where attempt_id=$1 group by state`, [nik.attempt]);
+const total = (await su(`select array_length(q_order,1) n from cut_camm311_quiz_attempts where id=$1`, [nik.attempt]))[0].n;
+ok(rows.reduce((t, r) => t + Number(r.c), 0) === total && !rows.some((r) => r.state === 'open'), 'every question now has a closed answer row (none open)');
+ok((await su(`select count(*) c from cut_camm311_quiz_answers where attempt_id=$1 and opt_order='{}' and state='timeout'`, [nik.attempt]))[0].c > 0, "unserved questions were closed as 'timeout' with opt_order '{}' (sweep pattern)");
+ok((await nx(nik)).done === true, 'next() now answers done for that student');
+const bd2 = await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
+ok(bd2.students.find((s) => s.name === 'Nikos Demo').finished === true && bd2.students.find((s) => s.name === 'Nikos Demo').correct === 0, 'board: finished, 0 correct');
+
+// ---- rollback: refused while events exist, restores old board/info
+await db.exec('reset role');
+ok(await throws(FRB), 'rollback refused while focus events exist');
+ok((await q(`select to_regclass('public.cut_camm311_quiz_events') t`))[0].t !== null, 'refused rollback dropped nothing');
+await db.exec(`set camm311.force_rollback = 'YES_DELETE_ALL_QUIZ_ATTEMPTS'`);
+await db.exec(FRB);
+await db.exec(`reset camm311.force_rollback`);
+ok((await q(`select to_regclass('public.cut_camm311_quiz_events') t`))[0].t === null, 'rollback with the flag drops the events table');
+ok((await q(`select count(*) c from information_schema.columns where table_name='cut_camm311_quiz' and column_name in ('focus_warn','focus_flag','focus_close','require_app')`))[0].c == 0, 'rollback drops the four columns');
+await db.exec('set role anon');
+const old = await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
+ok(old.students.length === 3 && old.students[0].focus_lost === undefined && sc([{ r: old }]) !== '', 'old board works again, without focus fields');
+ok((await j(`select public.cut_camm311_quiz_info() r`)).require_app === undefined, 'old info works again');
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
