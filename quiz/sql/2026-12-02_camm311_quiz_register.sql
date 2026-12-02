@@ -22,7 +22,7 @@ begin
 
   if not exists (select 1 from public.cut_camm311_signups where lower(email) = em) then
     if char_length(fn) not between 1 and 80 or char_length(sn) not between 1 and 80
-       or p_section not in ('CAMM 311.1 (GR)', 'CAMM 311.2 (EN)')
+       or coalesce(p_section, '') not in ('CAMM 311.1 (GR)', 'CAMM 311.2 (EN)')
        or char_length(em) > 200 or em !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
       return jsonb_build_object('error', 'bad_details');
     end if;
