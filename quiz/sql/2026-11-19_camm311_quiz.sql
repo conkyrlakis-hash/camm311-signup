@@ -74,7 +74,7 @@ create trigger cut_camm311_quiz_nq_guard before update of n_questions on public.
 create table if not exists public.cut_camm311_quiz_attempts (
   id          uuid primary key default gen_random_uuid(),
   quiz_id     int  not null references public.cut_camm311_quiz(id) on delete cascade,
-  signup_id   bigint not null,
+  signup_id   uuid not null,  -- signups.id is uuid (bigint broke the board on 02/12/2026)
   token       uuid default gen_random_uuid(),            -- bound to the FIRST device; null only after a lecturer device reset
   approved    boolean not null default true,             -- false = pending lecturer approval
   approved_at timestamptz,
