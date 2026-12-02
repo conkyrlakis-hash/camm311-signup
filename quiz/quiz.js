@@ -7,8 +7,8 @@
 
   var T = {
     en: {
-      title: 'In-class quiz', intro: 'Enter your sign-up email and the room code shown on the screen.',
-      email: 'Sign-up email', room: 'Room code', start: 'Start', checking: 'Checking...',
+      title: 'In-class quiz', intro: 'Register with your name, class and email, then enter the room code shown on the screen. Your score is kept for the course mark.',
+      email: 'Email', first: 'First name', surname: 'Surname', section: 'Class', pick: 'Choose your class', badName: 'Write your first name and surname.', badSection: 'Choose your class.', badDetails: 'Check your name, class and email.', room: 'Room code', start: 'Start', checking: 'Checking...',
       badEmail: 'Check your email address.', badRoom: 'Enter the room code from the screen.',
       cannot: 'Cannot start. Check your email and the room code, and that the quiz is open.',
       already: 'Already started on another device. Ask the lecturer.',
@@ -26,8 +26,8 @@
       sendFail: 'Could not save. Tap your answer again.', session: 'Session ended. Start again.', as: 'Signed in as'
     },
     gr: {
-      title: 'Κουίζ στην τάξη', intro: 'Γράψτε το email εγγραφής σας και τον κωδικό αίθουσας που φαίνεται στην οθόνη.',
-      email: 'Email εγγραφής', room: 'Κωδικός αίθουσας', start: 'Έναρξη', checking: 'Έλεγχος...',
+      title: 'Κουίζ στην τάξη', intro: 'Εγγραφείτε με το όνομα, το τμήμα και το email σας και γράψτε τον κωδικό αίθουσας από την οθόνη. Η βαθμολογία σας καταγράφεται για τον βαθμό του μαθήματος.',
+      email: 'Email', first: 'Όνομα', surname: 'Επώνυμο', section: 'Τμήμα', pick: 'Επιλέξτε τμήμα', badName: 'Γράψτε όνομα και επώνυμο.', badSection: 'Επιλέξτε τμήμα.', badDetails: 'Ελέγξτε όνομα, τμήμα και email.', room: 'Κωδικός αίθουσας', start: 'Έναρξη', checking: 'Έλεγχος...',
       badEmail: 'Ελέγξτε το email σας.', badRoom: 'Γράψτε τον κωδικό αίθουσας από την οθόνη.',
       cannot: 'Δεν είναι δυνατή η έναρξη. Ελέγξτε το email, τον κωδικό και ότι το κουίζ είναι ανοιχτό.',
       already: 'Έχει ήδη ξεκινήσει σε άλλη συσκευή. Ρωτήστε τον διδάσκοντα.',
@@ -201,6 +201,10 @@
   var redraw = function () { route(); };
 
   function loginScreen(msg) {
+    var fn = el('input', { id: 'first', type: 'text', autocomplete: 'given-name', maxlength: '80' });
+    var sn = el('input', { id: 'surname', type: 'text', autocomplete: 'family-name', maxlength: '80' });
+    var sec = el('select', { id: 'section' }, el('option', { value: '' }, t('pick')),
+      el('option', { value: 'CAMM 311.1 (GR)' }, 'CAMM 311.1 (GR)'), el('option', { value: 'CAMM 311.2 (EN)' }, 'CAMM 311.2 (EN)'));
     var em = el('input', { id: 'email', type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: '200' });
     var room = el('input', { id: 'room', type: 'text', class: 'code', autocomplete: 'off', autocapitalize: 'characters', maxlength: '8', spellcheck: 'false' });
     var out = el('div', { 'aria-live': 'polite' });
@@ -210,21 +214,27 @@
     var form = el('form', { class: 'panel', novalidate: 'novalidate', onsubmit: function (e) {
       e.preventDefault(); out.textContent = '';
       var email = em.value.trim().toLowerCase(), rc = room.value.trim().toUpperCase();
+      var first = fn.value.trim(), sur = sn.value.trim(), section = sec.value;
+      if (!first || !sur) { out.appendChild(el('div', { class: 'band err' }, t('badName'))); return; }
+      if (!section) { out.appendChild(el('div', { class: 'band err' }, t('badSection'))); return; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { out.appendChild(el('div', { class: 'band err' }, t('badEmail'))); return; }
       if (!rc) { out.appendChild(el('div', { class: 'band err' }, t('badRoom'))); return; }
       btn.disabled = true; btn.textContent = t('checking');
-      rpc('cut_camm311_quiz_start', { p_email: email, p_quiz: S.info.quiz_id, p_room: rc }).then(function (r) {
+      rpc('cut_camm311_quiz_register_start', { p_email: email, p_quiz: S.info.quiz_id, p_room: rc, p_first: first, p_surname: sur, p_section: section }).then(function (r) {
         if (r && r.token) {
           S.sess = { attempt: r.attempt, token: r.token, name: r.name, n: r.n, quiz: r.quiz };
           try { localStorage.setItem(SKEY, JSON.stringify(S.sess)); } catch (x) {}
           loadNext();
         } else {
-          var k = r && r.error === 'already_started' ? 'already' : r && r.error === 'rate_limited' ? 'later' : r && r.error === 'pool_short' ? 'poolShort' : 'cannot';
+          var k = r && r.error === 'already_started' ? 'already' : r && r.error === 'rate_limited' ? 'later' : r && r.error === 'pool_short' ? 'poolShort' : r && r.error === 'bad_details' ? 'badDetails' : 'cannot';
           out.appendChild(el('div', { class: 'band err' }, t(k)));
         }
       }).catch(function () { out.appendChild(el('div', { class: 'band err' }, t('noServer'))); })
         .then(function () { btn.disabled = false; btn.textContent = t('start'); });
     } },
+      el('div', { class: 'field' }, el('label', { for: 'first' }, t('first')), fn),
+      el('div', { class: 'field' }, el('label', { for: 'surname' }, t('surname')), sn),
+      el('div', { class: 'field' }, el('label', { for: 'section' }, t('section')), sec),
       el('div', { class: 'field' }, el('label', { for: 'email' }, t('email')), em),
       el('div', { class: 'field' }, el('label', { for: 'room' }, t('room')), room),
       btn, out);
@@ -351,10 +361,17 @@
     if (!guard || !S.q || !S.sess) return;
     guard = false; stopTick(); clearTimeout(S.graceTimer);
     var idx = S.q.idx; S.prevIdx = idx; S.locked = true; S.q = null;
-    rpc('cut_camm311_quiz_leave', { p_attempt: S.sess.attempt, p_token: S.sess.token, p_idx: idx }, true).catch(function () {});
+    S.leaveP = rpc('cut_camm311_quiz_leave', { p_attempt: S.sess.attempt, p_token: S.sess.token, p_idx: idx }, true).catch(function () {});
     lockedScreen();
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leave(); });
+  /* back in the app: go straight to the next question (after the leave is saved, so the locked one is never served again) */
+  function comeBack() {
+    if (!S.locked || !S.sess || S.returning) return;
+    S.returning = true;
+    Promise.resolve(S.leaveP).then(function () { S.returning = false; if (S.locked) loadNext(); });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leave(); else comeBack(); });
+  window.addEventListener('pageshow', comeBack);
   var blurCount = 0; window.addEventListener('blur', function () { blurCount++; }); /* blur only counts; it never locks (visibilitychange and pagehide do) */
   window.addEventListener('pagehide', leave);
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });

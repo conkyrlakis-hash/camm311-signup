@@ -16,7 +16,7 @@
       sLeft: function (n) { return 'Left app x' + n; }, sDup: 'Second start blocked', sReset: 'Reset waiting', sPend: 'Waiting for approval', sDone: 'Finished', sRun: 'In progress', sTime: function (n) { return 'Timeouts ' + n; },
       rollT: function (a, b) { return 'Signed in: ' + a + ' of ' + b + ' signed up'; }, missingT: 'Not signed in yet', allIn: 'Everyone who signed up is in.',
       startQ: 'Start quiz', startConfirm: function (n) { return 'Start the quiz now for ' + n + ' signed-in students? Their 60-second questions begin at once.'; }, runningT: function (h) { return 'Quiz running since ' + h; }, lobbyT: 'Waiting room: students see a wait screen until you press Start.',
-      reset: 'Reset device', confirm: 'Reset the device for ', students: 'students', none: 'No one has started yet.'
+      csv: 'Download scores (CSV)', reset: 'Reset device', confirm: 'Reset the device for ', students: 'students', none: 'No one has started yet.'
     },
     gr: {
       code: 'Κωδικός διδάσκοντα', open: 'Άνοιγμα πίνακα', bad: 'Λάθος κωδικός διδάσκοντα.', later: 'Πολλοί λάθος κωδικοί. Ο πίνακας σταματά για λίγα λεπτά.', notSet: 'Ο κωδικός διδάσκοντα δεν έχει οριστεί ακόμη. Δείτε την επικεφαλίδα του αρχείου SQL.',
@@ -30,7 +30,7 @@
       sLeft: function (n) { return 'Έφυγε από εφαρμογή x' + n; }, sDup: 'Αποκλείστηκε δεύτερη εκκίνηση', sReset: 'Αναμονή επαναφοράς', sPend: 'Αναμονή έγκρισης', sDone: 'Ολοκληρώθηκε', sRun: 'Σε εξέλιξη', sTime: function (n) { return 'Εκπρόθεσμες ' + n; },
       rollT: function (a, b) { return 'Συνδεδεμένοι: ' + a + ' από ' + b + ' εγγεγραμμένους'; }, missingT: 'Δεν έχουν συνδεθεί ακόμη', allIn: 'Όλοι οι εγγεγραμμένοι έχουν συνδεθεί.',
       startQ: 'Έναρξη κουίζ', startConfirm: function (n) { return 'Έναρξη του κουίζ τώρα για ' + n + ' συνδεδεμένους φοιτητές; Οι ερωτήσεις των 60 δευτερολέπτων ξεκινούν αμέσως.'; }, runningT: function (h) { return 'Το κουίζ τρέχει από ' + h; }, lobbyT: 'Αίθουσα αναμονής: οι φοιτητές βλέπουν οθόνη αναμονής μέχρι να πατήσετε Έναρξη.',
-      reset: 'Επαναφορά συσκευής', confirm: 'Επαναφορά συσκευής για ', students: 'φοιτητές', none: 'Κανείς δεν έχει ξεκινήσει ακόμη.'
+      csv: 'Λήψη βαθμολογιών (CSV)', reset: 'Επαναφορά συσκευής', confirm: 'Επαναφορά συσκευής για ', students: 'φοιτητές', none: 'Κανείς δεν έχει ξεκινήσει ακόμη.'
     }
   };
   var lang = 'en';
@@ -114,6 +114,18 @@
     if (!window.confirm(t('startConfirm')(n))) return;
     act('cut_camm311_quiz_begin', {});
   }
+  function downloadCsv() {
+    var q = function (v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    var lines = ['Name,Section,Answered,Correct,Out of,Left app,Timeouts,Finished'];
+    (data && data.students || []).forEach(function (s) {
+      lines.push([q(s.name), q(s.section), s.answered, s.correct, s.n, s.left || 0, s.timeouts || 0, s.finished ? 'yes' : 'no'].join(','));
+    });
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_CAMM311_quiz_scores.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
   function toggleScores() { showScores = !showScores; poll(); }
 
   function draw() {
@@ -132,6 +144,7 @@
       el('div', {}, el('div', { class: 'big', style: 'font-size:40px;letter-spacing:0' }, rows.length + ' / ' + fin),
         el('div', { class: 'lab' }, t('students') + ' / ' + t('sDone'))),
       el('div', {}, el('button', { class: 'btn ghost', id: 'scoretoggle', type: 'button', onclick: toggleScores }, showScores ? t('scoresHide') : t('scoresShow')),
+        scores ? el('button', { class: 'btn', id: 'csvbtn', type: 'button', style: 'margin-left:8px', onclick: downloadCsv }, t('csv')) : null,
         el('div', { class: 'lab', style: 'margin-top:6px;max-width:260px' }, t('scoresNote')))));
     var roll = el('div', { class: 'panel', id: 'roll', style: 'margin:10px 0' },
       el('div', { class: 'big', id: 'rollcount', style: 'font-size:34px;letter-spacing:0' }, t('rollT')(rows.length, data.signed_up == null ? '?' : data.signed_up)));
