@@ -24,6 +24,7 @@ create table if not exists public.cut_camm311_quiz_events (
   dur_ms     int,
   client     text check (client in ('web_android','web_ios','web_other','app_android','app_ios'))
 );
+alter table public.cut_camm311_quiz_events add column if not exists excused_at timestamptz;  -- lecturer undo: an excused event no longer counts
 create index if not exists cut_camm311_quiz_events_att on public.cut_camm311_quiz_events(attempt_id, at);
 alter table public.cut_camm311_quiz_events enable row level security;
 revoke all on public.cut_camm311_quiz_events from anon, authenticated;
@@ -65,7 +66,7 @@ begin
     update public.cut_camm311_quiz_answers set state = 'left', closed_at = now()
      where attempt_id = a.id and idx = p_idx and state = 'open';
   end if;
-  select count(*) into lost from public.cut_camm311_quiz_events where attempt_id = a.id and kind = 'focus_lost';
+  select count(*) into lost from public.cut_camm311_quiz_events where attempt_id = a.id and kind = 'focus_lost' and excused_at is null;
   if p_kind = 'focus_lost' and qz.focus_close is not null and lost >= qz.focus_close then
     perform public.cut_camm311_quiz_focus_finish(a.id);
     fin := true;
@@ -127,13 +128,13 @@ begin
       'reset_pending', a.reset_pending,
       'finished', count(w.*) filter (where w.state <> 'open') = array_length(a.q_order, 1),
       'seen_s_ago', round(extract(epoch from now() - a.last_seen)),
-      'focus_lost', (select count(*) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost'),
-      'focus_secs', (select round(coalesce(sum(e.dur_ms), 0) / 1000.0, 1) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost'),
+      'focus_lost', (select count(*) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost' and e.excused_at is null),
+      'focus_secs', (select round(coalesce(sum(e.dur_ms), 0) / 1000.0, 1) from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost' and e.excused_at is null),
       'client', (select e.client from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.client is not null order by (e.kind = 'app_start') desc, e.at desc limit 1),
       'pinned', exists (select 1 from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'pinned'),
       'avg_s', round((avg(extract(epoch from w.closed_at - w.served_at)) filter (where w.state = 'answered'))::numeric, 1),
-      'events', (select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'kind', x.kind, 'idx', x.idx, 'dur_ms', x.dur_ms) order by x.at), '[]'::jsonb)
-                   from (select e.at, e.kind, e.idx, e.dur_ms from public.cut_camm311_quiz_events e where e.attempt_id = a.id order by e.at desc limit 60) x))) as r
+      'events', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'at', x.at, 'kind', x.kind, 'idx', x.idx, 'dur_ms', x.dur_ms, 'excused', x.excused_at is not null) order by x.at), '[]'::jsonb)
+                   from (select e.id, e.at, e.kind, e.idx, e.dur_ms, e.excused_at from public.cut_camm311_quiz_events e where e.attempt_id = a.id order by e.at desc limit 60) x))) as r
     from public.cut_camm311_quiz_attempts a
     join public.cut_camm311_signups s on s.id = a.signup_id
     left join public.cut_camm311_quiz_answers w on w.attempt_id = a.id
@@ -154,18 +155,39 @@ begin
 end $$;
 
 -- ---------- grants: same pattern as the rest ----------
+-- ---------- lecturer RPC: excuse one focus_lost event (undo of a harmless one: rotation, keyboard, notification) ----------
+-- The event stays in the log, marked excused, and stops counting toward warn / flag / close. p_credit = true also marks the locked question correct.
+create or replace function public.cut_camm311_quiz_excuse(p_quiz int, p_code text, p_event bigint, p_credit boolean default false)
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare chk text; ev public.cut_camm311_quiz_events; n int := 0;
+begin
+  chk := public.cut_camm311_quiz_lect_ok(p_quiz, p_code);
+  if chk <> 'ok' then return jsonb_build_object('error', chk); end if;
+  select e.* into ev from public.cut_camm311_quiz_events e
+    join public.cut_camm311_quiz_attempts a on a.id = e.attempt_id
+   where e.id = p_event and a.quiz_id = p_quiz and e.kind = 'focus_lost';
+  if not found then return jsonb_build_object('error', 'no_event'); end if;
+  update public.cut_camm311_quiz_events set excused_at = coalesce(excused_at, now()) where id = ev.id;
+  if coalesce(p_credit, false) and ev.idx is not null then
+    update public.cut_camm311_quiz_answers set is_correct = true
+     where attempt_id = ev.attempt_id and idx = ev.idx and state = 'left';
+    get diagnostics n = row_count;
+  end if;
+  return jsonb_build_object('ok', true, 'credited', n > 0);
+end $$;
+
 revoke all on function public.cut_camm311_quiz_focus_finish(uuid) from public, anon, authenticated;
 revoke all on function public.cut_camm311_quiz_event(uuid, uuid, text, int, int, text),
-  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text) from public;
+  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text), public.cut_camm311_quiz_excuse(int, text, bigint, boolean) from public;
 grant execute on function public.cut_camm311_quiz_event(uuid, uuid, text, int, int, text),
-  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text) to anon, authenticated;
+  public.cut_camm311_quiz_set_focus(int, text, int, int, int, text), public.cut_camm311_quiz_excuse(int, text, bigint, boolean) to anon, authenticated;
 revoke all on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) from public;
 grant execute on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) to anon, authenticated;
 
 -- ---------- VERIFY (read-only; expect: 4 columns, table + RLS on, 3 new functions, anon cannot read events) ----------
 select column_name from information_schema.columns where table_name = 'cut_camm311_quiz' and column_name in ('focus_warn','focus_flag','focus_close','require_app') order by 1;
 select relname, relrowsecurity from pg_class where relname = 'cut_camm311_quiz_events';
-select proname from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish') order by 1;
+select proname from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish','cut_camm311_quiz_excuse') order by 1;
 select has_table_privilege('anon', 'public.cut_camm311_quiz_events', 'select') as anon_can_read_events;
 select focus_warn, focus_flag, focus_close, require_app from public.cut_camm311_quiz order by id;
 

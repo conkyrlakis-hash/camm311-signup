@@ -116,6 +116,30 @@ ok((await nx(nik)).done === true, 'next() now answers done for that student');
 const bd2 = await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
 ok(bd2.students.find((s) => s.name === 'Nikos Demo').finished === true && bd2.students.find((s) => s.name === 'Nikos Demo').correct === 0, 'board: finished, 0 correct');
 
+// ---- lecturer undo: excuse a focus_lost (rotation, keyboard, notification)
+const evs = sa.events.filter((e) => e.kind === 'focus_lost');
+ok(evs.length === 3 && evs.every((e) => e.id != null && e.excused === false), 'board: focus_lost events carry id and excused=false');
+const ex = (code, id, credit) => j(`select public.cut_camm311_quiz_excuse(1,$1,$2,$3) r`, [code, id, credit]);
+ok((await ex('bad', evs[0].id, false)).error === 'forbidden', 'excuse with a wrong code: forbidden');
+ok((await ex(LECT, 999999, false)).error === 'no_event', 'excuse of an unknown event: no_event');
+const blurEv = sa.events.find((e) => e.kind === 'blur');
+ok((await ex(LECT, blurEv.id, false)).error === 'no_event', 'only focus_lost events can be excused');
+const sc0 = (await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT])).students.find((s) => s.name === 'Anna Demo');
+ok((await ex(LECT, evs[0].id, false)).ok === true, 'excuse without credit works');
+const sa2 = (await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT])).students.find((s) => s.name === 'Anna Demo');
+ok(sa2.focus_lost === 2 && Math.abs(sa2.focus_secs - (9.2 - 5.2)) < 0.01, 'excused event no longer counts (count 2, seconds 4.0)');
+ok(sa2.events.find((e) => e.id === evs[0].id).excused === true && sa2.events.length === sa.events.length, 'excused event stays in the log, marked excused');
+ok(sa2.correct === sc0.correct && sa2.left === sc0.left, 'excuse without credit leaves the score and the left count alone');
+ok((await ex(LECT, evs[1].id, true)).ok === true, 'excuse with credit on an event without a question: ok, nothing to credit');
+const ex3 = await ex(LECT, evs[0].id, true);
+ok(ex3.ok === true, 'excusing again is harmless');
+const lockedQ = evs[0].idx;
+ok(lockedQ === a1.idx, 'the first lost event pointed at the locked question');
+ok(ex3.credited === true && (await su(`select is_correct from cut_camm311_quiz_answers where attempt_id=$1 and idx=$2`, [anna.attempt, lockedQ]))[0].is_correct === true, 'excuse + credit marks the locked question correct');
+const r4 = await ev(anna, 'focus_lost', null, 2500, 'web_android');
+ok(r4.focus_lost === 2, 'a new loss counts from the excused total (4 raw, 2 excused, so 2)');
+ok(await throws(`select * from public.cut_camm311_quiz_events`), 'anon still cannot read events after excuse');
+
 // ---- rollback: refused while events exist, restores old board/info
 await db.exec('reset role');
 ok(await throws(FRB), 'rollback refused while focus events exist');

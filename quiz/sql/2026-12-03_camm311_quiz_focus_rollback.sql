@@ -68,6 +68,7 @@ begin
       'lecturer_code_fails', (select count(*) from public.cut_camm311_quiz_fails f where f.quiz_id = qz.id and f.key = 'lect' and f.at > now() - interval '10 minutes')));
 end $$;
 
+drop function if exists public.cut_camm311_quiz_excuse(int, text, bigint, boolean);
 drop function if exists public.cut_camm311_quiz_set_focus(int, text, int, int, int, text);
 drop function if exists public.cut_camm311_quiz_event(uuid, uuid, text, int, int, text);
 drop function if exists public.cut_camm311_quiz_focus_finish(uuid);
@@ -79,6 +80,6 @@ alter table public.cut_camm311_quiz drop column if exists focus_warn, drop colum
 revoke all on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) from public;
 grant execute on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) to anon, authenticated;
 
-select count(*) as focus_objects_left from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish');
+select count(*) as focus_objects_left from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish','cut_camm311_quiz_excuse');
 
 commit;
