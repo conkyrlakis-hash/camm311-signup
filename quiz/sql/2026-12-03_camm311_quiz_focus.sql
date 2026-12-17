@@ -3,6 +3,26 @@
 -- One transaction. Nothing here writes to existing rows except the four new columns' defaults.
 begin;
 
+-- ---------- guard: the 19/11 and 02/12 files are applied and the board function is the one this file replaces ----------
+do $guard$
+declare m text;
+begin
+  if to_regclass('public.cut_camm311_quiz') is null or to_regclass('public.cut_camm311_quiz_attempts') is null
+     or to_regclass('public.cut_camm311_quiz_answers') is null
+     or to_regprocedure('public.cut_camm311_quiz_auth(uuid,uuid)') is null
+     or to_regprocedure('public.cut_camm311_quiz_sweep(uuid)') is null then
+    raise exception 'STOP: apply 2026-11-19_camm311_quiz.sql first';
+  end if;
+  if not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'cut_camm311_quiz_register_start') then
+    raise exception 'STOP: apply 2026-12-02_camm311_quiz_register.sql first';
+  end if;
+  -- body fingerprint: the 19/11 board, or this file's board (re-run)
+  select md5(replace(prosrc, chr(13), '')) into m from pg_proc where oid = to_regprocedure('public.cut_camm311_quiz_board(int,text,boolean)');
+  if m is null or m not in ('0f1f9a7928e3c52e7c7567b304c3826a', '69b2746cea28cc6dc07d1b155ce344ce', 'd97837c4e4409b7b9073b6d04ca741c2') then
+    raise exception 'STOP: cut_camm311_quiz_board is not the expected version (md5 %)', coalesce(m, 'missing');
+  end if;
+end $guard$;
+
 -- ---------- 4 settings on the quiz row ----------
 alter table public.cut_camm311_quiz add column if not exists focus_warn  int  not null default 1;
 alter table public.cut_camm311_quiz add column if not exists focus_flag  int  not null default 2;
@@ -57,8 +77,13 @@ begin
   end if;
   if p_client is not null and p_client not in ('web_android','web_ios','web_other','app_android','app_ios') then p_client := null; end if;
   select * into qz from public.cut_camm311_quiz where id = a.quiz_id;
+  -- same checks as next/submit
+  if not qz.active then return jsonb_build_object('ok', false, 'reason', 'closed'); end if;
+  if not a.approved then return jsonb_build_object('ok', false, 'reason', 'pending'); end if;
+  if qz.run_at is null then return jsonb_build_object('ok', false, 'reason', 'lobby'); end if;
+  if public.cut_camm311_quiz_sweep(a.id) then return jsonb_build_object('ok', false, 'reason', 'closed'); end if;
   select count(*) into n from public.cut_camm311_quiz_events where attempt_id = a.id;
-  if n < 300 then
+  if n < 300 or p_kind = 'focus_lost' then   -- the cap never drops a focus loss
     insert into public.cut_camm311_quiz_events(attempt_id, kind, idx, dur_ms, client)
     values (a.id, p_kind, p_idx, least(greatest(coalesce(p_dur_ms, 0), 0), 3600000), p_client);
   end if;
@@ -184,11 +209,18 @@ grant execute on function public.cut_camm311_quiz_event(uuid, uuid, text, int, i
 revoke all on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) from public;
 grant execute on function public.cut_camm311_quiz_info(), public.cut_camm311_quiz_board(int, text, boolean) to anon, authenticated;
 
--- ---------- VERIFY (read-only; expect: 4 columns, table + RLS on, 3 new functions, anon cannot read events) ----------
-select column_name from information_schema.columns where table_name = 'cut_camm311_quiz' and column_name in ('focus_warn','focus_flag','focus_close','require_app') order by 1;
-select relname, relrowsecurity from pg_class where relname = 'cut_camm311_quiz_events';
-select proname from pg_proc where proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish','cut_camm311_quiz_excuse') order by 1;
-select has_table_privilege('anon', 'public.cut_camm311_quiz_events', 'select') as anon_can_read_events;
-select focus_warn, focus_flag, focus_close, require_app from public.cut_camm311_quiz order by id;
-
 commit;
+
+-- ---------- VERIFY (read-only; the last row must say 99 ALL YES) ----------
+with c(n, check_name, ok) as (values
+  (1, '4 settings columns', (select count(*) = 4 from information_schema.columns where table_schema = 'public' and table_name = 'cut_camm311_quiz' and column_name in ('focus_warn','focus_flag','focus_close','require_app'))),
+  (2, 'events table with RLS', coalesce((select relrowsecurity from pg_class where oid = to_regclass('public.cut_camm311_quiz_events')), false)),
+  (3, 'anon cannot read events', not has_table_privilege('anon', 'public.cut_camm311_quiz_events', 'select')),
+  (4, '4 new functions', (select count(*) = 4 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish','cut_camm311_quiz_excuse'))),
+  (5, 'anon cannot run focus_finish', not has_function_privilege('anon', 'public.cut_camm311_quiz_focus_finish(uuid)', 'execute')),
+  (6, 'new board function', (select md5(replace(prosrc, chr(13), '')) = 'd97837c4e4409b7b9073b6d04ca741c2' from pg_proc where oid = to_regprocedure('public.cut_camm311_quiz_board(int,text,boolean)'))),
+  (7, 'no quiz requires the app', not exists (select 1 from public.cut_camm311_quiz where require_app <> 'none')))
+select n, check_name, case when ok then 'YES' else 'NO' end as result from c
+union all
+select 99, 'ALL', case when bool_and(coalesce(ok, false)) then 'ALL YES' else 'NOT OK' end from c
+order by n;

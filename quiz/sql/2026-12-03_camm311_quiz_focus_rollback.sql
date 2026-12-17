@@ -1,15 +1,15 @@
 -- Rollback for 2026-12-03_camm311_quiz_focus.sql. FOR REVIEW, NOT APPLIED.
 -- Restores the previous info and board functions, drops the focus RPCs, the events table and the four settings columns.
 -- REFUSES to run while any focus event exists (it would destroy the focus log). To delete anyway, run first in the same session:
---     set camm311.force_rollback = 'YES_DELETE_ALL_QUIZ_ATTEMPTS';
+--     set camm311.force_rollback = 'YES_DELETE_FOCUS_LOG';
 begin;
 
 do $guard$
 begin
   if to_regclass('public.cut_camm311_quiz_events') is not null
      and exists (select 1 from public.cut_camm311_quiz_events)
-     and coalesce(current_setting('camm311.force_rollback', true), '') <> 'YES_DELETE_ALL_QUIZ_ATTEMPTS' then
-    raise exception 'Focus events exist. Rollback refused. Set camm311.force_rollback to YES_DELETE_ALL_QUIZ_ATTEMPTS to delete them.';
+     and coalesce(current_setting('camm311.force_rollback', true), '') <> 'YES_DELETE_FOCUS_LOG' then
+    raise exception 'Focus events exist. Rollback refused. Set camm311.force_rollback to YES_DELETE_FOCUS_LOG to delete them.';
   end if;
 end $guard$;
 

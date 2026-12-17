@@ -365,6 +365,7 @@
     deadline = q._dl;
     total = Math.max((S.info && S.info.seconds * 1000) || 60000, q.remaining_ms);
     setLeaveGuard(true);
+    sendStart(); // here, not earlier: the server only takes events while the quiz is running
     if (q.idx === 0 && !pinPosted) { pinPosted = true; bridgePost({ kind: 'start_pin' }); }
     startTick();
   }
@@ -416,7 +417,6 @@
     clearTimeout(S.graceTimer); S.locked = false; S.fl = null;
     if (!S.sess) { route(); return; }
     if (mustInstall()) { installScreen(); return; }
-    sendStart();
     if (!rulesDone()) { rulesScreen(); return; }
     var prev = S.q ? S.q.idx : (S.prevIdx != null ? S.prevIdx : -1);
     rpc('cut_camm311_quiz_next', { p_attempt: S.sess.attempt, p_token: S.sess.token }).then(function (q) {
@@ -474,6 +474,7 @@
     }
   }
   function focusTick() {
+    if (window.CAMM_APP && window.CAMM_APP.prompt) { fAway = 0; return; } // the app's pin prompt is open
     var on = document.hasFocus() && document.visibilityState !== 'hidden', now = Date.now();
     if (on) {
       if (fAway) {

@@ -43,10 +43,18 @@ const before = await q(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LEC
 const sc = (b) => JSON.stringify(b[0].r.students.map((s) => [s.name, s.answered, s.correct, s.left, s.timeouts]));
 const scoresBefore = sc(before);
 
+// ---- guard: refuses without the 02/12 file
+await db.exec('reset role');
+ok(await db.exec(FOCUS).then(() => false, (e) => /2026-12-02_camm311_quiz_register/.test(e.message)), 'guard: refused without the 02/12 file');
+await db.exec('rollback');
+await db.exec(rd('2026-12-02_camm311_quiz_register.sql'));
+
 // ---- apply the focus SQL (twice: idempotent), as the owner would
 await db.exec('reset role');
 await db.exec(FOCUS); ok(true, 'focus SQL loads (one transaction)');
-await db.exec(FOCUS); ok(true, 'focus SQL applied twice: idempotent');
+const ver = await db.exec(FOCUS); ok(true, 'focus SQL applied twice: idempotent');
+const last = ver[ver.length - 1].rows.at(-1);
+ok(last.n === 99 && last.result === 'ALL YES', 'VERIFY ends with 99 ALL YES');
 await db.exec('set role anon');
 ok(sc(await q(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT])) === scoresBefore, 'existing scores, answered, left, timeouts unchanged after applying');
 const cols = (await su(`select focus_warn, focus_flag, focus_close, require_app from cut_camm311_quiz`))[0];
@@ -140,11 +148,23 @@ const r4 = await ev(anna, 'focus_lost', null, 2500, 'web_android');
 ok(r4.focus_lost === 2, 'a new loss counts from the excused total (4 raw, 2 excused, so 2)');
 ok(await throws(`select * from public.cut_camm311_quiz_events`), 'anon still cannot read events after excuse');
 
+// ---- events only while the quiz runs for an approved device; focus_lost ignores the 300 cap
+const why = async () => (await ev(vera, 'blur', null, 200, 'web_ios')).reason;
+await sux(`update cut_camm311_quiz set run_at=null`); ok(await why() === 'lobby', 'event refused in the lobby');
+await sux(`update cut_camm311_quiz set run_at=now()-interval '1 hour', active=false`); ok(await why() === 'closed', 'event refused when the quiz is off');
+await sux(`update cut_camm311_quiz set active=true; update cut_camm311_quiz_attempts set approved=false where id='${vera.attempt}'`); ok(await why() === 'pending', 'event refused for an unapproved device');
+await sux(`update cut_camm311_quiz_attempts set approved=true where id='${vera.attempt}';
+  insert into cut_camm311_quiz_events(attempt_id, kind) select '${vera.attempt}', 'blur' from generate_series(1,300)`);
+const cnt = async (k) => Number((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1 and kind=$2`, [vera.attempt, k]))[0].c);
+const [b0, f0] = [await cnt('blur'), await cnt('focus_lost')];
+await ev(vera, 'blur', null, 200, 'web_ios'); await ev(vera, 'focus_lost', null, 2500, 'web_ios');
+ok(await cnt('blur') === b0 && await cnt('focus_lost') === f0 + 1, 'past 300: blur dropped, focus_lost recorded');
+
 // ---- rollback: refused while events exist, restores old board/info
 await db.exec('reset role');
 ok(await throws(FRB), 'rollback refused while focus events exist');
 ok((await q(`select to_regclass('public.cut_camm311_quiz_events') t`))[0].t !== null, 'refused rollback dropped nothing');
-await db.exec(`set camm311.force_rollback = 'YES_DELETE_ALL_QUIZ_ATTEMPTS'`);
+await db.exec(`set camm311.force_rollback = 'YES_DELETE_FOCUS_LOG'`);
 await db.exec(FRB);
 await db.exec(`reset camm311.force_rollback`);
 ok((await q(`select to_regclass('public.cut_camm311_quiz_events') t`))[0].t === null, 'rollback with the flag drops the events table');
