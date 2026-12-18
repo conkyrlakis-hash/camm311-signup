@@ -90,7 +90,7 @@ h1 { margin: 0 0 6px; color: var(--head); font-weight: 600; font-size: 26px; lin
 table.board { width: 100%; border-collapse: collapse; font-size: 16px; }
 .board th { text-align: left; color: var(--muted); font-weight: 600; font-size: 13px; padding: 6px 10px; border-bottom: 2px solid var(--head); }
 .board td { padding: 9px 10px; border-bottom: 1px solid var(--hair); vertical-align: middle; }
-.board td.num, .board th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.board td.num, .board th.num, .board td.avg, .board th.avg { text-align: right; font-variant-numeric: tabular-nums; }
 .board tr.red td { background: var(--err-bg); }
 .board tr.red td:first-child { border-left: 6px solid var(--red); }
 .board tr.amber td { background: var(--amber-bg); }
@@ -100,3 +100,16 @@ table.board { width: 100%; border-collapse: collapse; font-size: 16px; }
 .prog { display: inline-block; width: 90px; height: 8px; background: var(--tint); vertical-align: middle; margin-right: 6px; }
 .prog i { display: block; height: 100%; background: var(--blue); }
 .foot { border-top: 1px solid var(--hair); padding: 14px 0 20px; color: var(--muted); font-size: 13px; }
+
+/* focus rule */
+.warnbox { border: 2px solid var(--amber); background: var(--amber-bg); padding: 16px 18px; }
+.warnbox.red { border-color: var(--red); background: var(--err-bg); }
+.warnbox h1 { margin: 0 0 8px; font-size: 22px; }
+.warnbox p { margin: 6px 0 0; }
+ul.rules { margin: 10px 0 14px; padding-left: 22px; }
+ul.rules li { margin: 6px 0; }
+.tag.b { background: var(--blue); }
+.board tr.evrow td { background: #fff; border-left: 0; padding: 4px 10px 12px 28px; }
+table.evtab { border-collapse: collapse; font-size: 14px; }
+.evtab th, .evtab td { padding: 3px 14px 3px 0; text-align: left; border: 0; background: none; }
+.evtab td.num, .evtab th.num { text-align: right; }
