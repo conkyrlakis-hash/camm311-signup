@@ -83,7 +83,7 @@ begin
   if qz.run_at is null then return jsonb_build_object('ok', false, 'reason', 'lobby'); end if;
   if public.cut_camm311_quiz_sweep(a.id) then return jsonb_build_object('ok', false, 'reason', 'closed'); end if;
   select count(*) into n from public.cut_camm311_quiz_events where attempt_id = a.id;
-  if n < 300 or p_kind = 'focus_lost' then   -- the cap never drops a focus loss
+  if n < 300 or (p_kind = 'focus_lost' and n < 1000) then   -- the 300 cap does not drop a focus loss; a hard cap of 1000 stops a script flooding the table
     insert into public.cut_camm311_quiz_events(attempt_id, kind, idx, dur_ms, client)
     values (a.id, p_kind, p_idx, least(greatest(coalesce(p_dur_ms, 0), 0), 3600000), p_client);
   end if;

@@ -93,6 +93,14 @@ await sux(`insert into cut_camm311_quiz_events(attempt_id, kind) select '${vera.
 await ev(vera, 'blur'); await ev(vera, 'blur'); await ev(vera, 'blur');
 ok(Number((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1`, [vera.attempt]))[0].c) === 300, 'events are capped at 300 per attempt');
 
+// ---- a focus loss is still recorded past 300 events, but a hard cap of 1000 stops a flood
+await ev(vera, 'focus_lost', null, 3000, 'web_android');
+ok(Number((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1`, [vera.attempt]))[0].c) === 301, 'a focus loss is still recorded past the 300 cap');
+await sux(`insert into cut_camm311_quiz_events(attempt_id, kind) select '${vera.attempt}', 'blur' from generate_series(1, 698)`);
+await ev(vera, 'focus_lost', null, 3000, 'web_android'); await ev(vera, 'focus_lost', null, 3000, 'web_android');
+ok(Number((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1`, [vera.attempt]))[0].c) === 1000, 'hard cap: events never pass 1000 per attempt');
+await sux(`delete from cut_camm311_quiz_events where attempt_id='${vera.attempt}'; insert into cut_camm311_quiz_events(attempt_id, kind) select '${vera.attempt}', 'blur' from generate_series(1, 300)`);  // back to the state the later tests expect
+
 // ---- board
 const bd = await j(`select public.cut_camm311_quiz_board(1,$1,true) r`, [LECT]);
 const sa = bd.students.find((s) => s.name === 'Anna Demo'), sn = bd.students.find((s) => s.name === 'Nikos Demo');
