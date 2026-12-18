@@ -458,7 +458,7 @@
     if (!guard || !S.q || !S.sess) return;
     guard = false; stopTick(); clearTimeout(S.graceTimer);
     var idx = S.q.idx; S.prevIdx = idx; S.locked = true; S.q = null;
-    var f = S.fl = { dur: dur, back: false, count: 1, flag: 2 };
+    var f = S.fl = { dur: dur, back: false, count: 1, flag: 2, idx: idx };
     S.leaveP = sendEvent(kind, idx, dur).then(function (r) {
       if (r && r.focus_lost != null) { f.count = r.focus_lost; f.flag = r.flag || 2; }
       if (f.back && S.fl === f && S.locked) focusWarnScreen();
@@ -470,7 +470,10 @@
     if (f && !f.back) {
       if (dur) f.dur = dur;
       f.back = true;
-      Promise.resolve(S.leaveP).then(function () { if (S.fl === f && S.locked) focusWarnScreen(); });
+      Promise.resolve(S.leaveP).then(function () {
+        if (f.dur) sendEvent('focus_back', f.idx, f.dur);   // the real time away; the loss itself was sent at 2 s
+        if (S.fl === f && S.locked) focusWarnScreen();
+      });
     }
   }
   function focusTick() {

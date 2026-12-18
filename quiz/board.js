@@ -20,9 +20,9 @@
       device: 'Device', focus: 'Focus', avgS: 'Avg s / answer', focusLost: function (n) { return 'Focus lost x' + n; }, pinned: 'Pinned',
       dev: { web_android: 'Android web', web_ios: 'iPhone web', web_other: 'Other web', app_android: 'Android app', app_ios: 'iPhone app', app_other: 'App' },
       evKind: { blur: 'Short blur', focus_lost: 'Focus lost', hidden: 'Left the app', resize: 'Resize', unpinned: 'Unpinned', pinned: 'Pinned', app_start: 'Started', secure: 'Secure' },
-      evQ: 'Question', excuse: 'Excuse', excuseCredit: 'Excuse + credit question', excused: 'excused', evNone: 'No events.', evTime: 'Time', evEvent: 'Event', evDur: 'Seconds',
+      evQ: 'Question', excuse: 'Excuse', excuseCredit: 'Excuse + credit question', excuseAsk: 'Excuse this focus loss for {s} (question {q})? It will not count any more.', excuseCreditAsk: 'Excuse this focus loss for {s} AND give the point for question {q}? This cannot be undone.', excused: 'excused', evNone: 'No events.', evTime: 'Time', evEvent: 'Event', evDur: 'Seconds',
       fsT: 'Focus rule settings', fsWarn: 'Warn at loss number', fsFlag: 'Show red at loss number', fsClose: 'Close the quiz at loss number (empty = off)', fsReq: 'Require the app',
-      fsReqNone: 'No', fsReqAndroid: 'Android phones', fsSave: 'Save settings', fsSaved: 'Settings saved.', fsBad: 'Check the numbers.'
+      fsReqNone: 'No', fsReqAndroid: 'Android phones (advisory: checked in the browser only)', fsSave: 'Save settings', fsSaved: 'Settings saved.', fsBad: 'Check the numbers.'
     },
     gr: {
       code: 'Κωδικός διδάσκοντα', open: 'Άνοιγμα πίνακα', bad: 'Λάθος κωδικός διδάσκοντα.', later: 'Πολλοί λάθος κωδικοί. Ο πίνακας σταματά για λίγα λεπτά.', notSet: 'Ο κωδικός διδάσκοντα δεν έχει οριστεί ακόμη. Δείτε την επικεφαλίδα του αρχείου SQL.',
@@ -40,9 +40,9 @@
       device: 'Συσκευή', focus: 'Εστίαση', avgS: 'Μ.ό. δ / απάντηση', focusLost: function (n) { return 'Απώλεια εστίασης x' + n; }, pinned: 'Καρφιτσωμένο',
       dev: { web_android: 'Android web', web_ios: 'iPhone web', web_other: 'Άλλο web', app_android: 'Android εφαρμογή', app_ios: 'iPhone εφαρμογή', app_other: 'Εφαρμογή' },
       evKind: { blur: 'Σύντομη απώλεια', focus_lost: 'Απώλεια εστίασης', hidden: 'Έφυγε από την εφαρμογή', resize: 'Αλλαγή μεγέθους', unpinned: 'Ξεκαρφιτσώθηκε', pinned: 'Καρφιτσώθηκε', app_start: 'Έναρξη', secure: 'Ασφαλής οθόνη' },
-      evQ: 'Ερώτηση', excuse: 'Άρση', excuseCredit: 'Άρση + πόντος', excused: 'άρθηκε', evNone: 'Κανένα συμβάν.', evTime: 'Ώρα', evEvent: 'Συμβάν', evDur: 'Δευτερόλεπτα',
+      evQ: 'Ερώτηση', excuse: 'Άρση', excuseCredit: 'Άρση + πόντος', excuseAsk: 'Άρση αυτής της απώλειας εστίασης για {s} (ερώτηση {q}); Δεν θα προσμετράται πια.', excuseCreditAsk: 'Άρση αυτής της απώλειας εστίασης για {s} ΚΑΙ πόντος για την ερώτηση {q}; Δεν αναιρείται.', excused: 'άρθηκε', evNone: 'Κανένα συμβάν.', evTime: 'Ώρα', evEvent: 'Συμβάν', evDur: 'Δευτερόλεπτα',
       fsT: 'Ρυθμίσεις κανόνα εστίασης', fsWarn: 'Προειδοποίηση στην απώλεια αρ.', fsFlag: 'Κόκκινο στην απώλεια αρ.', fsClose: 'Κλείσιμο κουίζ στην απώλεια αρ. (κενό = όχι)', fsReq: 'Απαίτηση εφαρμογής',
-      fsReqNone: 'Όχι', fsReqAndroid: 'Android κινητά', fsSave: 'Αποθήκευση ρυθμίσεων', fsSaved: 'Οι ρυθμίσεις αποθηκεύτηκαν.', fsBad: 'Ελέγξτε τους αριθμούς.'
+      fsReqNone: 'Όχι', fsReqAndroid: 'Android κινητά (συμβουλευτικό: ελέγχεται μόνο στον περιηγητή)', fsSave: 'Αποθήκευση ρυθμίσεων', fsSaved: 'Οι ρυθμίσεις αποθηκεύτηκαν.', fsBad: 'Ελέγξτε τους αριθμούς.'
     }
   };
   var lang = 'en';
@@ -291,8 +291,8 @@
         var eb = el('tbody');
         evs.forEach(function (ev) {
           eb.appendChild(el('tr', {}, el('td', {}, fmtTime(ev.at)), el('td', {}, (t('evKind')[ev.kind] || ev.kind) + (ev.excused ? ' (' + t('excused') + ')' : ''),
-              ev.kind === 'focus_lost' && !ev.excused ? el('button', { class: 'btn ghost small', type: 'button', style: 'margin-left:8px', onclick: function () { act('cut_camm311_quiz_excuse', { p_event: ev.id, p_credit: false }); } }, t('excuse')) : null,
-              ev.kind === 'focus_lost' && !ev.excused ? el('button', { class: 'btn ghost small', type: 'button', style: 'margin-left:4px', onclick: function () { act('cut_camm311_quiz_excuse', { p_event: ev.id, p_credit: true }); } }, t('excuseCredit')) : null),
+              ev.kind === 'focus_lost' && !ev.excused ? el('button', { class: 'btn ghost small', type: 'button', style: 'margin-left:8px', onclick: function () { if (confirm(t('excuseAsk').replace('{s}', s.name || '').replace('{q}', ev.idx != null ? String(ev.idx + 1) : '-'))) act('cut_camm311_quiz_excuse', { p_event: ev.id, p_credit: false }); } }, t('excuse')) : null,
+              ev.kind === 'focus_lost' && !ev.excused ? el('button', { class: 'btn ghost small', type: 'button', style: 'margin-left:4px', onclick: function () { if (confirm(t('excuseCreditAsk').replace('{s}', s.name || '').replace('{q}', ev.idx != null ? String(ev.idx + 1) : '-'))) act('cut_camm311_quiz_excuse', { p_event: ev.id, p_credit: true }); } }, t('excuseCredit')) : null),
             el('td', {}, ev.idx == null ? '' : String(ev.idx + 1)),
             el('td', { class: 'num' }, ev.dur_ms ? (ev.dur_ms / 1000).toFixed(1) : '')));
         });

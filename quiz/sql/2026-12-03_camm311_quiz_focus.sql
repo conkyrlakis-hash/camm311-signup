@@ -67,12 +67,13 @@ end $$;
 
 -- ---------- student RPC: record one event ----------
 -- kind 'focus_lost' also locks the open question (like leave) and, if focus_close is set and reached, finishes the attempt.
+-- kind 'focus_back' only lengthens the last focus_lost of that question (real time away). A finished attempt answers reason 'finished'.
 create or replace function public.cut_camm311_quiz_event(p_attempt uuid, p_token uuid, p_kind text, p_idx int default null, p_dur_ms int default null, p_client text default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare a public.cut_camm311_quiz_attempts; qz public.cut_camm311_quiz; lost int; fin boolean := false; n int;
+declare a public.cut_camm311_quiz_attempts; qz public.cut_camm311_quiz; lost int; fin boolean := false; n int; locked_idx int := null; open_n int; done_n int;
 begin
   a := public.cut_camm311_quiz_auth(p_attempt, p_token);
-  if p_kind is null or p_kind not in ('blur','focus_lost','hidden','resize','unpinned','pinned','app_start','secure') then
+  if p_kind is null or p_kind not in ('blur','focus_lost','focus_back','hidden','resize','unpinned','pinned','app_start','secure') then
     return jsonb_build_object('error', 'bad_kind');
   end if;
   if p_client is not null and p_client not in ('web_android','web_ios','web_other','app_android','app_ios') then p_client := null; end if;
@@ -82,14 +83,25 @@ begin
   if not a.approved then return jsonb_build_object('ok', false, 'reason', 'pending'); end if;
   if qz.run_at is null then return jsonb_build_object('ok', false, 'reason', 'lobby'); end if;
   if public.cut_camm311_quiz_sweep(a.id) then return jsonb_build_object('ok', false, 'reason', 'closed'); end if;
-  select count(*) into n from public.cut_camm311_quiz_events where attempt_id = a.id;
-  if n < 300 or (p_kind = 'focus_lost' and n < 1000) then   -- the 300 cap does not drop a focus loss; a hard cap of 1000 stops a script flooding the table
-    insert into public.cut_camm311_quiz_events(attempt_id, kind, idx, dur_ms, client)
-    values (a.id, p_kind, p_idx, least(greatest(coalesce(p_dur_ms, 0), 0), 3600000), p_client);
+  -- 'focus_back': the page reports the real time away once focus returns. It only lengthens the duration of that question's focus_lost; it is not a new event and never counts.
+  if p_kind = 'focus_back' then
+    update public.cut_camm311_quiz_events set dur_ms = least(greatest(coalesce(p_dur_ms, 0), dur_ms), 3600000)
+     where id = (select e.id from public.cut_camm311_quiz_events e where e.attempt_id = a.id and e.kind = 'focus_lost' and e.idx is not distinct from p_idx order by e.at desc limit 1);
+    return jsonb_build_object('ok', true);
   end if;
+  -- an attempt that is already finished (every question closed, or closed by focus_close) takes no more events
+  select count(*) filter (where state = 'open'), count(*) into open_n, done_n from public.cut_camm311_quiz_answers where attempt_id = a.id;
+  if open_n = 0 and done_n > 0 and done_n >= coalesce(array_length(a.q_order, 1), 0) then return jsonb_build_object('ok', false, 'reason', 'finished'); end if;
+  -- a focus loss locks the open question first; only the question this call really locked is stored on the event (and can be credited later)
   if p_kind = 'focus_lost' and p_idx is not null then
     update public.cut_camm311_quiz_answers set state = 'left', closed_at = now()
      where attempt_id = a.id and idx = p_idx and state = 'open';
+    if found then locked_idx := p_idx; end if;
+  end if;
+  select count(*) into n from public.cut_camm311_quiz_events where attempt_id = a.id;
+  if n < 300 or (p_kind = 'focus_lost' and n < 1000) then   -- the 300 cap does not drop a focus loss; a hard cap of 1000 stops a script flooding the table
+    insert into public.cut_camm311_quiz_events(attempt_id, kind, idx, dur_ms, client)
+    values (a.id, p_kind, case when p_kind = 'focus_lost' then locked_idx else p_idx end, least(greatest(coalesce(p_dur_ms, 0), 0), 3600000), p_client);
   end if;
   select count(*) into lost from public.cut_camm311_quiz_events where attempt_id = a.id and kind = 'focus_lost' and excused_at is null;
   if p_kind = 'focus_lost' and qz.focus_close is not null and lost >= qz.focus_close then
@@ -99,6 +111,8 @@ begin
   return jsonb_build_object('ok', true, 'focus_lost', lost, 'warn', qz.focus_warn, 'flag', qz.focus_flag, 'close', qz.focus_close, 'finished', fin);
 end $$;
 
+-- NOTE require_app: the 'android' setting is ADVISORY. Only the page checks it (the app flag can be faked); nothing server-side blocks a student. Default 'none'.
+-- NOTE excuse: an excuse lowers the loss count but does NOT reopen an attempt that focus_close already finished.
 -- ---------- lecturer RPC: the four settings. close = null switches the close rule off ----------
 create or replace function public.cut_camm311_quiz_set_focus(p_quiz int, p_code text, p_warn int, p_flag int, p_close int, p_require_app text)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
@@ -219,7 +233,8 @@ with c(n, check_name, ok) as (values
   (4, '4 new functions', (select count(*) = 4 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cut_camm311_quiz_event','cut_camm311_quiz_set_focus','cut_camm311_quiz_focus_finish','cut_camm311_quiz_excuse'))),
   (5, 'anon cannot run focus_finish', not has_function_privilege('anon', 'public.cut_camm311_quiz_focus_finish(uuid)', 'execute')),
   (6, 'new board function', (select md5(replace(prosrc, chr(13), '')) = 'd97837c4e4409b7b9073b6d04ca741c2' from pg_proc where oid = to_regprocedure('public.cut_camm311_quiz_board(int,text,boolean)'))),
-  (7, 'no quiz requires the app', not exists (select 1 from public.cut_camm311_quiz where require_app <> 'none')))
+  (7, 'no quiz requires the app', not exists (select 1 from public.cut_camm311_quiz where require_app <> 'none')),
+  (8, 'event function is this version', (select md5(replace(prosrc, chr(13), '')) = '174fff5ae82058c9961b8e97103f8a86' from pg_proc where oid = to_regprocedure('public.cut_camm311_quiz_event(uuid,uuid,text,int,int,text)'))))
 select n, check_name, case when ok then 'YES' else 'NO' end as result from c
 union all
 select 99, 'ALL', case when bool_and(coalesce(ok, false)) then 'ALL YES' else 'NOT OK' end from c

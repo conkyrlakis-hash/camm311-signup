@@ -168,6 +168,38 @@ const [b0, f0] = [await cnt('blur'), await cnt('focus_lost')];
 await ev(vera, 'blur', null, 200, 'web_ios'); await ev(vera, 'focus_lost', null, 2500, 'web_ios');
 ok(await cnt('blur') === b0 && await cnt('focus_lost') === f0 + 1, 'past 300: blur dropped, focus_lost recorded');
 
+// ---- audit fixes 19/12: focus_back duration, finished attempts, forged question number
+{
+  const v1 = await nx(vera);
+  const lostBefore = await cnt('focus_lost');
+  const l1 = await ev(vera, 'focus_lost', v1.idx, 2100, 'web_ios');
+  ok(l1.ok === true && await cnt('focus_lost') === lostBefore + 1, 'focus_lost on an open question is recorded');
+  const row1 = (await su(`select id, idx, dur_ms from cut_camm311_quiz_events where attempt_id=$1 and kind='focus_lost' order by id desc limit 1`, [vera.attempt]))[0];
+  ok(row1.idx === v1.idx && row1.dur_ms === 2100, 'the lost event carries the locked question number and the 2 s duration');
+  const fb = await ev(vera, 'focus_back', v1.idx, 9400, 'web_ios');
+  ok(fb.ok === true && await cnt('focus_lost') === lostBefore + 1, 'focus_back is accepted and adds no new loss');
+  ok((await su(`select count(*) c from cut_camm311_quiz_events where attempt_id=$1 and kind='focus_back'`, [vera.attempt]))[0].c == 0, 'focus_back is not stored as an event of its own');
+  ok((await su(`select dur_ms from cut_camm311_quiz_events where id=$1`, [row1.id]))[0].dur_ms === 9400, 'focus_back raised the stored away time to the real 9.4 s');
+  await ev(vera, 'focus_back', v1.idx, 100, 'web_ios');
+  ok((await su(`select dur_ms from cut_camm311_quiz_events where id=$1`, [row1.id]))[0].dur_ms === 9400, 'a later, smaller focus_back never lowers the time');
+  await ev(vera, 'focus_back', v1.idx, 99999999, 'web_ios');
+  ok((await su(`select dur_ms from cut_camm311_quiz_events where id=$1`, [row1.id]))[0].dur_ms === 3600000, 'focus_back time is capped at one hour');
+
+  // a forged question number: stored without it, so an excuse + credit cannot touch another question
+  const v2 = await nx(vera);
+  const forged = v2.idx === 7 ? 6 : 7;
+  const okBefore = (await su(`select count(*) c from cut_camm311_quiz_answers where attempt_id=$1 and is_correct`, [vera.attempt]))[0].c;
+  await ev(vera, 'focus_lost', forged, 2300, 'web_ios');
+  const row2 = (await su(`select id, idx from cut_camm311_quiz_events where attempt_id=$1 and kind='focus_lost' order by id desc limit 1`, [vera.attempt]))[0];
+  ok(row2.idx === null, 'a focus_lost naming a question that is not open is stored without a question number');
+  const exc = await j(`select public.cut_camm311_quiz_excuse(1,$1,$2,true) r`, [LECT, row2.id]);
+  ok(exc.ok === true && exc.credited !== true, 'excuse + credit on that event credits nothing');
+  ok((await su(`select count(*) c from cut_camm311_quiz_answers where attempt_id=$1 and is_correct`, [vera.attempt]))[0].c === okBefore, 'no answer changed to correct');
+}
+ok((await ev(nik, 'blur', null, 100, 'web_ios')).reason === 'finished', 'events for a finished attempt are refused (reason finished)');
+ok((await ev(nik, 'focus_lost', null, 2500, 'web_ios')).reason === 'finished', 'a finished attempt cannot collect more losses');
+ok(ver.at(-1).rows.some((r) => r.n === 8 && r.result === 'YES'), 'VERIFY has row 8 (event function fingerprint)');
+
 // ---- rollback: refused while events exist, restores old board/info
 await db.exec('reset role');
 ok(await throws(FRB), 'rollback refused while focus events exist');

@@ -270,6 +270,8 @@ with sync_playwright() as p:
     fp.wait_for_selector('.locked', timeout=6000)
     check(len(events('focus_lost')) == 1 and events('focus_lost')[0]['p_idx'] == 0 and events('focus_lost')[0]['p_dur_ms'] >= 2000, 'focus: over 2 s locks and sends focus_lost with idx and duration')
     fp.evaluate(FOCUS); fp.wait_for_selector('.warnbox')
+    fp.wait_for_timeout(600)
+    check(len(events('focus_back')) == 1 and events('focus_back')[0]['p_idx'] == 0 and events('focus_back')[0]['p_dur_ms'] >= 2000, 'focus: on return the real time away is sent as focus_back for the same question')
     check(fp.locator('.warnbox.red').count() == 0 and 'Next time the lecturer is alerted' in fp.inner_text('.warnbox'), 'focus: first loss is the amber warning')
     check('question 2' in fp.inner_text('button.btn.block'), 'focus: button says Continue to question 2')
     check(fp.evaluate('document.documentElement.scrollWidth <= 390'), 'focus: warning fits 390')

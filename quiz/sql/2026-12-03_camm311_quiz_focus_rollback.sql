@@ -2,6 +2,8 @@
 -- Restores the previous info and board functions, drops the focus RPCs, the events table and the four settings columns.
 -- REFUSES to run while any focus event exists (it would destroy the focus log). To delete anyway, run first in the same session:
 --     set camm311.force_rollback = 'YES_DELETE_FOCUS_LOG';
+-- NOTE: points given with 'Excuse + credit' stay in the answers table after a rollback, with no trace of why. Run this only if you accept that.
+-- NOTE: this file overwrites the info and board functions with the 19/11 versions, whatever is live now.
 begin;
 
 do $guard$
